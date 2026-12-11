@@ -42,14 +42,15 @@ Vite forwards `/api` to the Worker. The development bypass in `.dev.vars` only w
 
 ## Deploying to Cloudflare
 
-HomeHQ deploys from GitHub with Cloudflare Workers Builds: every push to `main` builds and deploys. One-time setup:
+GitHub Actions (`.github/workflows/deploy.yml`) checks, builds and deploys every push to `main`, and can be run by hand from the Actions tab. It needs two repository secrets: `CLOUDFLARE_API_TOKEN` (a token from the "Edit Cloudflare Workers" template with **D1: Edit** added) and `CLOUDFLARE_ACCOUNT_ID`.
 
-1. **Database.** In the Cloudflare dashboard, open **Storage & Databases → D1**, create a database named `homehq`, and put its id in `wrangler.jsonc`.
-2. **Worker.** Open **Workers & Pages → Create → Import a repository**, choose `homehq`, keep the project name `homehq`, set the build command to `npm run build` and the deploy command to `npm run deploy:ci`. The site appears at `homehq.<your-subdomain>.workers.dev`.
-3. **Access.** Open the `homehq` Worker's **Access** tab, choose **Protect this Worker behind Access**, pick **All traffic**, and apply. Then in **Zero Trust → Access → Applications**, edit the new application's policy so it allows only the household's email addresses.
-4. **Access values.** Copy the application's **Application Audience (AUD) tag** and your team domain (`<team>.cloudflareaccess.com`, under **Zero Trust → Settings**) into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`, and push.
+One-time Cloudflare setup:
 
-Until step 4 is done, every API call is refused, so a half-configured deployment fails closed. Optionally set `ALLOWED_EMAILS` (comma-separated) as an extra check inside the Worker.
+1. **Database.** Create a D1 database named `homehq` and put its id in `wrangler.jsonc`.
+2. **Access.** On the `homehq` Worker's **Access** tab, protect it with **All traffic**. In Zero Trust, add the One-time PIN login method and set the application's policy to the household's email addresses.
+3. **Access values.** Put the application's AUD tag and the team domain in `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`.
+
+Until step 3 is done, every API call is refused, so a half-configured deployment fails closed. Optionally set `ALLOWED_EMAILS` (comma-separated) as an extra check inside the Worker.
 
 | Command | Purpose |
 | --- | --- |
