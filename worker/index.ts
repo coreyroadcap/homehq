@@ -1,4 +1,4 @@
-import { accessToken, describeToken, verifyAccess, type AccessEnv } from './access'
+import { verifyAccess, type AccessEnv } from './access'
 import {
   advanceHouseholdSetup, deleteCalendarEvent, getDevice, getEvents, getHousehold, getMembers, initializeHousehold,
   saveCalendarEvent, saveDevice, saveHouseholdDetails, saveHouseholdMembers, UserError, type Db, type Value,
@@ -95,16 +95,8 @@ export default {
 
     const access = await verifyAccess(request, env, ctx as never)
     if (url.pathname === '/api/access-check') {
-      // Explains a refused sign-in without returning any household data.
-      const { header, cookie } = accessToken(request)
-      return json({
-        ok: 'email' in access,
-        reason: 'refused' in access ? access.refused : null,
-        expected: { iss: env.ACCESS_TEAM_DOMAIN ? `https://${env.ACCESS_TEAM_DOMAIN}` : null, aud: env.ACCESS_AUD || null },
-        header: describeToken(header),
-        cookie: describeToken(cookie),
-        platformAccess: Boolean((ctx as { access?: unknown }).access),
-      })
+      // Says whether sign-in was accepted, and why not, without returning any data.
+      return json({ ok: 'email' in access, reason: 'refused' in access ? access.refused : null })
     }
     if ('refused' in access) {
       console.warn(`Access check refused: ${access.refused}`)

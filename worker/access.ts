@@ -40,18 +40,6 @@ function allowedEmail(email: string, env: AccessEnv): AccessResult {
   return { email: normalized }
 }
 
-/** Decodes a token's claims without trusting them, to explain a refusal. Never used to grant access. */
-export function describeToken(token: string | null) {
-  if (!token) return null
-  try {
-    const part = token.split('.')[1].replace(/-/g, '+').replace(/_/g, '/')
-    const claims = JSON.parse(atob(part.padEnd(Math.ceil(part.length / 4) * 4, '='))) as Record<string, unknown>
-    return { iss: claims.iss, aud: claims.aud, hasEmail: typeof claims.email === 'string', exp: claims.exp }
-  } catch {
-    return { unreadable: true }
-  }
-}
-
 export function accessToken(request: Request) {
   return {
     header: request.headers.get('Cf-Access-Jwt-Assertion'),
