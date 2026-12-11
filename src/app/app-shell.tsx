@@ -25,7 +25,7 @@ export function AppShell() {
           <div className="flex flex-wrap items-center gap-3">
             {household.data?.setup_step === 4 && <ProfileControl householdId={household.data.id} />}
             <ThemeControl timeZone={household.data?.time_zone} />
-            <a className="inline-flex min-h-11 items-center text-sm hover:underline" href="/cdn-cgi/access/logout">Sign out</a>
+            <a className="secondary" href="/cdn-cgi/access/logout">Sign out</a>
           </div>
         </div>
       </header>

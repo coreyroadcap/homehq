@@ -7,9 +7,10 @@ export function RouteErrorPage() {
         <h1 className="text-3xl font-semibold tracking-tight">HomeHQ couldn’t open this page</h1>
         <p className="mt-3 text-muted-foreground">Reload the page to try again.</p>
       </div>
-      <Button className="mt-6" onClick={() => window.location.reload()}>
-        Reload page
-      </Button>
+      <div className="mt-6 flex flex-wrap gap-3">
+        <Button onClick={() => window.location.reload()}>Reload page</Button>
+        <a className="secondary" href="/cdn-cgi/access/logout">Sign out</a>
+      </div>
     </main>
   )
 }
