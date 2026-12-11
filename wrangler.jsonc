@@ -12,6 +12,8 @@
   // HomeHQ lives at homehq.<account>.workers.dev, protected by Cloudflare Access
   // (Worker → Access tab → All traffic). Preview URLs stay off.
   "workers_dev": true,
+  // Keep Worker logs so failed sign-in checks and errors can be read in the dashboard.
+  "observability": { "enabled": true },
   "preview_urls": false,
   "d1_databases": [
     {

@@ -13,7 +13,7 @@ const stepNames = ['Household', 'Members', 'Family schedule', 'Review']
 export function SetupPage() {
   const household = useHousehold()
   if (household.isPending) return <Loading>Loading household setup…</Loading>
-  if (household.error) return <ErrorMessage message="Household setup could not be loaded." retry={() => void household.refetch()} />
+  if (household.error) return <ErrorMessage message={`Household setup could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
   if (!household.data) return (
     <section className="max-w-lg space-y-5">
       <h1 className="text-3xl font-semibold">Set up your household</h1>

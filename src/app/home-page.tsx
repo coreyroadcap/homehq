@@ -9,7 +9,7 @@ const Dashboard = lazy(async () => ({ default: (await import('@/features/dashboa
 export function HomePage() {
   const household = useHousehold()
   if (household.isPending) return <Loading>Loading the household…</Loading>
-  if (household.error) return <ErrorMessage message="The household could not be loaded." retry={() => void household.refetch()} />
+  if (household.error) return <ErrorMessage message={`The household could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
   if (household.data?.setup_step === 4) return (
     <Suspense fallback={<Loading>Loading the dashboard…</Loading>}>
       <Dashboard household={household.data} />

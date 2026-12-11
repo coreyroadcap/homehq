@@ -15,6 +15,14 @@ export interface AccessEnv {
 
 const keySets = new Map<string, ReturnType<typeof createRemoteJWKSet>>()
 
+function cookie(request: Request, name: string) {
+  for (const part of request.headers.get('Cookie')?.split(';') ?? []) {
+    const [key, ...value] = part.trim().split('=')
+    if (key === name) return value.join('=')
+  }
+  return null
+}
+
 function isLocal(url: URL) {
   return ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname)
 }
@@ -25,8 +33,15 @@ export async function verifyAccess(request: Request, env: AccessEnv): Promise<st
 
   const team = env.ACCESS_TEAM_DOMAIN?.trim().replace(/^https:\/\//, '').replace(/\/$/, '')
   const audience = env.ACCESS_AUD?.trim()
-  const token = request.headers.get('Cf-Access-Jwt-Assertion')
-  if (!team || !audience || !token) return null
+  const token = request.headers.get('Cf-Access-Jwt-Assertion') ?? cookie(request, 'CF_Authorization')
+  if (!team || !audience) {
+    console.warn('Access check refused: ACCESS_TEAM_DOMAIN or ACCESS_AUD is not set.')
+    return null
+  }
+  if (!token) {
+    console.warn('Access check refused: no Access token on the request.')
+    return null
+  }
 
   const issuer = `https://${team}`
   let keys = keySets.get(issuer)
@@ -37,11 +52,18 @@ export async function verifyAccess(request: Request, env: AccessEnv): Promise<st
   try {
     const { payload } = await jwtVerify(token, keys, { issuer, audience })
     const email = typeof payload.email === 'string' ? payload.email.toLowerCase() : null
-    if (!email) return null
+    if (!email) {
+      console.warn('Access check refused: the token has no email.')
+      return null
+    }
     const allowed = env.ALLOWED_EMAILS?.split(',').map((value) => value.trim().toLowerCase()).filter(Boolean)
-    if (allowed?.length && !allowed.includes(email)) return null
+    if (allowed?.length && !allowed.includes(email)) {
+      console.warn('Access check refused: email is not in ALLOWED_EMAILS.')
+      return null
+    }
     return email
-  } catch {
+  } catch (error) {
+    console.warn('Access check refused: token did not verify.', error instanceof Error ? error.message : error)
     return null
   }
 }
