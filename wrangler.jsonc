@@ -18,7 +18,7 @@
       "binding": "DB",
       "database_name": "homehq",
       // The id of the "homehq" D1 database (Storage & Databases → D1 in the dashboard).
-      "database_id": "00000000-0000-0000-0000-000000000000",
+      "database_id": "b5a1691a-93de-4ffd-81dc-9a27c588d3cd",
       "migrations_dir": "migrations"
     }
   ],
