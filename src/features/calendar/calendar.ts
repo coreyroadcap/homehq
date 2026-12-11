@@ -1,15 +1,10 @@
 import { Temporal } from '@js-temporal/polyfill'
 import { RRule } from 'rrule'
 import { useQuery } from '@tanstack/react-query'
-import { getSupabaseClient } from '@/lib/supabase'
-import type { Tables } from '@/types/database.generated'
+import { apiGet } from '@/lib/api'
+import type { CalendarEvent } from '@shared/schema'
 
-export type CalendarEvent = Tables<'calendar_events'> & {
-  members: { member_id: string }[]
-  reminder: { offset_minutes: number } | null
-  exceptions: { original_start: string; override_event_id: string | null }[]
-}
-export type Scope = 'series' | 'occurrence' | 'future'
+export type { CalendarEvent, Scope } from '@shared/schema'
 export type Occurrence = {
   event: CalendarEvent
   originalStart: string
@@ -26,21 +21,7 @@ export const calendarKey = (householdId: string) => ['calendar', householdId] as
 export function useCalendarEvents(householdId: string) {
   return useQuery({
     queryKey: calendarKey(householdId),
-    queryFn: async () => {
-      const result: CalendarEvent[] = []
-      const pageSize = 500
-      for (let offset = 0; ; offset += pageSize) {
-        const supabase = await getSupabaseClient()
-        const { data, error } = await supabase.from('calendar_events').select(
-          '*, members:calendar_event_members(member_id), reminder:calendar_event_reminders(offset_minutes), exceptions:calendar_event_exceptions!calendar_event_exceptions_series_fk(original_start, override_event_id)',
-        ).eq('household_id', householdId).order('id').range(offset, offset + pageSize - 1)
-        if (error) throw new Error(error.message)
-        result.push(...data.map(({ reminder, ...event }) => ({
-          ...event, reminder: Array.isArray(reminder) ? reminder[0] ?? null : reminder,
-        })))
-        if (data.length < pageSize) return result
-      }
-    },
+    queryFn: () => apiGet<CalendarEvent[]>(`households/${encodeURIComponent(householdId)}/events`),
   })
 }
 

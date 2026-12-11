@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage } from '@/components/ui/async-state'
-import { getSupabaseClient } from '@/lib/supabase'
+import { apiRpc } from '@/lib/api'
 import { householdKey, type Household } from './household'
 
 export function HouseholdDetails({ household, onSaved }: { household?: Household; onSaved?: () => void }) {
@@ -14,11 +14,8 @@ export function HouseholdDetails({ household, onSaved }: { household?: Household
   const save = useMutation({
     mutationFn: async () => {
       const settings = { p_name: name, p_time_zone: zone.trim(), p_event_color: color }
-      const supabase = await getSupabaseClient()
-      const { error } = household
-        ? await supabase.rpc('save_household_details', { ...settings, p_household_id: household.id })
-        : await supabase.rpc('initialize_household', settings)
-      if (error) throw new Error(error.message)
+      if (household) await apiRpc('save_household_details', { ...settings, p_household_id: household.id })
+      else await apiRpc('initialize_household', settings)
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: householdKey })

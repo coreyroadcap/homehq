@@ -12,7 +12,11 @@ if (!root) {
 }
 
 const queryClient = new QueryClient({
-  defaultOptions: { mutations: { networkMode: 'always' } },
+  defaultOptions: {
+    mutations: { networkMode: 'always' },
+    // Always-on displays never regain focus, so refresh household data every minute.
+    queries: { refetchInterval: 60_000 },
+  },
   mutationCache: new MutationCache({
     onMutate: () => {
       if (!navigator.onLine) throw new Error('Reconnect before saving changes.')

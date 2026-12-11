@@ -6,6 +6,8 @@ Phase 2 — Household and calendar is implemented and verified locally.
 
 ## Completed work
 
+- 2026-12-11: Moved from Supabase to Cloudflare at the owner's request. The app is served by a Cloudflare Worker with a D1 database (`migrations/0001_household_calendar.sql`) and a JSON API in `worker/`. Cloudflare Access protects the site and the Worker re-verifies the Access token (fails closed if unconfigured). The PostgreSQL functions were ported to `worker/store.ts`, with each write applied as one atomic D1 batch. The pgTAP checks were ported to `worker/store.test.ts`, which runs the real migration on in-memory SQLite. Weeks now start on Sunday.
+
 - Phase 1 is recorded in local commit `1838bd1`. The frontend, local Supabase stack, migration workflow, generated database types, and test commands are in use.
 - Added a resumable household wizard, member capabilities, profile switching, and per-browser device preferences. A member can be hidden from the dashboard and profile switcher while remaining available for calendar associations.
 - Added a monthly calendar and Sunday–Saturday dashboard calendar with event text, today and tomorrow views, and a household-local clock. Event creation supports timed and all-day ranges, optional members, location and notes, colors, and opt-in reminder offsets.
@@ -39,6 +41,9 @@ Phase 2 — Household and calendar is implemented and verified locally.
 - The Phase 2 Chromium scenario passed against a disposable local database, covering setup resume, event editing, profile persistence and idle return, automatic theme, and phone viewport checks.
 
 ## Known issues and blockers
+
+- Not yet deployed: needs a D1 database id, a hostname, and a Cloudflare Access application (see README). The browser scenario has not been re-run since the move to Cloudflare.
+- There are no live updates. Every screen refetches household data once a minute, so a change on one phone can take up to a minute to show on the display.
 
 - The live forecast provider and device-level reminder delivery are intentionally pending. No physical phone or display has been tested.
 - Browser verification uses local Playwright binaries and temporary Ubuntu libraries. The regular browser setup command is in the README.

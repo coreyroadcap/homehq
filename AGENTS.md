@@ -39,8 +39,9 @@ clarification rather than silently making assumptions.
 - shadcn/ui
 - React Router
 - TanStack Query
-- PostgreSQL
-- Supabase
+- Cloudflare Workers (API and static hosting)
+- Cloudflare D1 (SQLite)
+- Cloudflare Access (sign-in)
 - IndexedDB
 - Vitest
 - Playwright

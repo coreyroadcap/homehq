@@ -2,9 +2,9 @@ import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Link, useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
-import { getSupabaseClient } from '@/lib/supabase'
+import { apiRpc } from '@/lib/api'
 import { HouseholdDetails } from './household-details'
-import { householdKey, hasDatabaseConfig, useHousehold, useMembers, type Household } from './household'
+import { householdKey, useHousehold, useMembers, type Household } from './household'
 import { MembersForm } from './members-form'
 import { DeviceSettings } from './device-settings'
 
@@ -12,7 +12,6 @@ const stepNames = ['Household', 'Members', 'Family schedule', 'Review']
 
 export function SetupPage() {
   const household = useHousehold()
-  if (!hasDatabaseConfig) return <ErrorMessage message="Configure local Supabase in .env.local to open household setup." />
   if (household.isPending) return <Loading>Loading household setup…</Loading>
   if (household.error) return <ErrorMessage message="Household setup could not be loaded." retry={() => void household.refetch()} />
   if (!household.data) return (
@@ -36,9 +35,7 @@ function SetupSteps({ household }: { household: Household }) {
     ? requestedStep : household.setup_step
   const advance = useMutation({
     mutationFn: async (next: number) => {
-      const supabase = await getSupabaseClient()
-      const { error } = await supabase.rpc('advance_household_setup', { p_household_id: household.id, p_step: next })
-      if (error) throw new Error(error.message)
+      await apiRpc('advance_household_setup', { p_household_id: household.id, p_step: next })
       return next
     },
     onSuccess: async (next) => {

@@ -1,0 +1,108 @@
+import { verifyAccess, type AccessEnv } from './access'
+import {
+  advanceHouseholdSetup, deleteCalendarEvent, getDevice, getEvents, getHousehold, getMembers, initializeHousehold,
+  saveCalendarEvent, saveDevice, saveHouseholdDetails, saveHouseholdMembers, UserError, type Db, type Value,
+} from './store'
+
+interface Env extends AccessEnv {
+  DB: D1Database
+  ASSETS: Fetcher
+}
+
+function d1(database: D1Database): Db {
+  return {
+    async all<T>(sql: string, ...params: Value[]) {
+      return (await database.prepare(sql).bind(...params).all<T>()).results
+    },
+    async batch(statements) {
+      if (statements.length) await database.batch(statements.map(({ sql, params }) => database.prepare(sql).bind(...params)))
+    },
+  }
+}
+
+const json = (body: unknown, status = 200) => Response.json(body, {
+  status, headers: { 'Cache-Control': 'no-store' },
+})
+
+type Args = Record<string, unknown>
+const text = (args: Args, key: string) => {
+  const value = args[key]
+  if (typeof value !== 'string') throw new UserError(`Missing ${key}.`)
+  return value
+}
+const optional = (args: Args, key: string) => (typeof args[key] === 'string' ? args[key] as string : null)
+
+const actions: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
+  initialize_household: (db, a) => initializeHousehold(db, text(a, 'p_name'), text(a, 'p_time_zone'), text(a, 'p_event_color')),
+  save_household_details: (db, a) => saveHouseholdDetails(db, text(a, 'p_household_id'), text(a, 'p_name'),
+    text(a, 'p_time_zone'), text(a, 'p_event_color')),
+  save_household_members: (db, a) => {
+    if (!Array.isArray(a.p_members)) throw new UserError('Missing p_members.')
+    return saveHouseholdMembers(db, text(a, 'p_household_id'), a.p_members)
+  },
+  advance_household_setup: (db, a) => advanceHouseholdSetup(db, text(a, 'p_household_id'), Number(a.p_step)),
+  save_device: (db, a) => saveDevice(db, {
+    id: text(a, 'p_id'), householdId: text(a, 'p_household_id'), name: text(a, 'p_name'), behavior: text(a, 'p_behavior'),
+    defaultMemberId: optional(a, 'p_default_member_id'), activeMemberId: optional(a, 'p_active_member_id'),
+  }),
+  save_calendar_event: (db, a) => {
+    if (!a.p_data || typeof a.p_data !== 'object') throw new UserError('Missing p_data.')
+    return saveCalendarEvent(db, {
+      householdId: text(a, 'p_household_id'), newId: text(a, 'p_new_id'), data: a.p_data as never,
+      scope: text(a, 'p_scope') as never, eventId: optional(a, 'p_event_id'),
+      occurrence: optional(a, 'p_occurrence'), createdBy: optional(a, 'p_created_by'),
+    })
+  },
+  delete_calendar_event: (db, a) => deleteCalendarEvent(db, {
+    householdId: text(a, 'p_household_id'), eventId: text(a, 'p_event_id'), scope: text(a, 'p_scope') as never,
+    occurrence: optional(a, 'p_occurrence'),
+  }),
+}
+
+async function handleApi(request: Request, env: Env, url: URL) {
+  const db = d1(env.DB)
+  const parts = url.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent) // drop "api"
+
+  if (request.method === 'GET') {
+    if (parts.length === 1 && parts[0] === 'household') return json(await getHousehold(db))
+    if (parts[0] === 'households' && parts[1]) {
+      if (parts.length === 3 && parts[2] === 'members') return json(await getMembers(db, parts[1]))
+      if (parts.length === 3 && parts[2] === 'events') return json(await getEvents(db, parts[1]))
+      if (parts.length === 4 && parts[2] === 'devices') return json(await getDevice(db, parts[1], parts[3]))
+    }
+  }
+
+  if (request.method === 'POST' && parts.length === 2 && parts[0] === 'rpc') {
+    const action = actions[parts[1]]
+    if (!action) return json({ error: 'Not found.' }, 404)
+    let args: unknown
+    try {
+      args = await request.json()
+    } catch {
+      return json({ error: 'Send the request as JSON.' }, 400)
+    }
+    if (!args || typeof args !== 'object') return json({ error: 'Send the request as JSON.' }, 400)
+    return json({ data: (await action(db, args as Args)) ?? null })
+  }
+
+  return json({ error: 'Not found.' }, 404)
+}
+
+export default {
+  async fetch(request, env) {
+    const url = new URL(request.url)
+    if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
+
+    if (!await verifyAccess(request, env)) return json({ error: 'Sign in to HomeHQ.' }, 403)
+    try {
+      return await handleApi(request, env, url)
+    } catch (error) {
+      if (error instanceof UserError) return json({ error: error.message }, 400)
+      if (error instanceof Error && /constraint/i.test(error.message)) {
+        return json({ error: 'Some details are not valid. Check the form and try again.' }, 400)
+      }
+      console.error(error)
+      return json({ error: 'Something went wrong. Try again.' }, 500)
+    }
+  },
+} satisfies ExportedHandler<Env>

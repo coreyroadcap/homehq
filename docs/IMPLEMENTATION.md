@@ -4,7 +4,7 @@ Version 1.0 | 2026-12-02 | No implementation started
 Build vertical slices, not all tables up front. Each phase includes migrations, tests, responsive UI and documentation updates. Use synthetic fixtures before real household data. No delivery dates estimated.
 
 ## 1. Foundation
-- Initialize private repository, approved frontend stack, local Supabase and Docker, migrations, lint/typecheck/test scripts, application shell and shared components.
+- Initialize private repository, approved frontend stack, local database (now Cloudflare D1 via Wrangler; Supabase and Docker until 2026-12-11), migrations, lint/typecheck/test scripts, application shell and shared components.
 - Establish household ownership conventions, time-zone helpers, transactional service pattern and error handling.
 Acceptance: clean checkout starts locally; migration reset works; tests run; no public unauthenticated access or privileged browser keys.
 
@@ -29,7 +29,7 @@ Acceptance: no child availability requirement; overnight emotion reset; check-in
 Acceptance: normal meeting completes within five minutes; empty sections skipped; next-week confirmation does not overwrite current week; Monday transition correct; adherence denominator distinct from completed-work composition.
 
 ## 7. Deployment readiness
-- Authentication and identity mapping, RLS and storage policies, secure device enrollment, hosted scheduled jobs, realtime, offline read cache, notifications, backup/restore and migration rehearsal.
+- Authentication and identity mapping (Cloudflare Access), household access checks in the Worker and storage policies, secure device enrollment, hosted scheduled jobs, realtime, offline read cache, notifications, backup/restore and migration rehearsal.
 Acceptance: unauthorized household access denied; no anonymous public data; reconnect refreshes cache; offline edits disabled; stale data labeled; iPhone and display notification behavior verified; database and object restore tested; hosting costs reviewed before launch.
 
 ## Open implementation decisions
