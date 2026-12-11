@@ -25,7 +25,7 @@
   "vars": {
     // From the Access application that protects this Worker (not secrets).
     // Until both are set, every API call is refused.
-    "ACCESS_TEAM_DOMAIN": "",
-    "ACCESS_AUD": ""
+    "ACCESS_TEAM_DOMAIN": "round-mode-6ec3.cloudflareaccess.com",
+    "ACCESS_AUD": "8e681966f573a51701bd959afa4bd3b7a14fbbe011693cb2e23b4b429b743050"
   }
 }
