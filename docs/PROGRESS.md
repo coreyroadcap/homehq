@@ -42,7 +42,7 @@ Phase 2 — Household and calendar is implemented and verified locally.
 
 ## Known issues and blockers
 
-- Not yet deployed: needs a D1 database id, a hostname, and a Cloudflare Access application (see README). The browser scenario has not been re-run since the move to Cloudflare.
+- Deployed at homehq.coreyroadcap.workers.dev behind Cloudflare Access (one-time PIN). Workers Builds deploys pushes to `main`. `/api/access-check` explains a refused sign-in without returning household data. The browser scenario has not been re-run since the move to Cloudflare.
 - There are no live updates. Every screen refetches household data once a minute, so a change on one phone can take up to a minute to show on the display.
 
 - The live forecast provider and device-level reminder delivery are intentionally pending. No physical phone or display has been tested.
