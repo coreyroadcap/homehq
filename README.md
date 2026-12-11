@@ -28,7 +28,7 @@ HomeHQ is one Cloudflare Worker. It serves the built app from `dist/` and answer
 
 ## Local development
 
-Day-to-day work happens in this GitHub repository, so a local setup is optional. To run it, install the Node version in `.nvmrc`, then:
+Day-to-day work happens in this GitHub repository, so a local setup is optional. To run it, install Node 22 (see `.nvmrc`), then:
 
 ```sh
 npm ci
@@ -42,22 +42,22 @@ Vite forwards `/api` to the Worker. The development bypass in `.dev.vars` only w
 
 ## Deploying to Cloudflare
 
-One-time setup, in order:
+HomeHQ deploys from GitHub with Cloudflare Workers Builds: every push to `main` builds and deploys. One-time setup:
 
-1. `npx wrangler login`, then `npx wrangler d1 create homehq`. Put the printed `database_id` in `wrangler.jsonc`.
-2. In `wrangler.jsonc`, add a custom-domain route for the hostname HomeHQ will use. `workers_dev` and `preview_urls` stay off so there is no unprotected address.
-3. In Cloudflare Zero Trust, go to **Access → Applications**, add a self-hosted application for that hostname, and allow only the household's email addresses. Copy the team domain (for example `yourteam.cloudflareaccess.com`) and the application's **AUD** tag into `ACCESS_TEAM_DOMAIN` and `ACCESS_AUD` in `wrangler.jsonc`.
-4. Optional: also set `ALLOWED_EMAILS` (comma-separated) as a Worker variable for a second check inside the Worker.
-5. `npm run deploy` builds the app, applies D1 migrations, and deploys the Worker.
+1. **Database.** In the Cloudflare dashboard, open **Storage & Databases → D1**, create a database named `homehq`, and put its id in `wrangler.jsonc`.
+2. **Worker.** Open **Workers & Pages → Create → Import a repository**, choose `homehq`, keep the project name `homehq`, set the build command to `npm run build` and the deploy command to `npm run deploy:ci`. The site appears at `homehq.<your-subdomain>.workers.dev`.
+3. **Access.** Open the `homehq` Worker's **Access** tab, choose **Protect this Worker behind Access**, pick **All traffic**, and apply. Then in **Zero Trust → Access → Applications**, edit the new application's policy so it allows only the household's email addresses.
+4. **Access values.** Copy the application's **Application Audience (AUD) tag** and your team domain (`<team>.cloudflareaccess.com`, under **Zero Trust → Settings**) into `ACCESS_AUD` and `ACCESS_TEAM_DOMAIN` in `wrangler.jsonc`, and push.
 
-If `ACCESS_TEAM_DOMAIN` or `ACCESS_AUD` is empty, every API call is refused, so a half-configured deployment fails closed.
+Until step 4 is done, every API call is refused, so a half-configured deployment fails closed. Optionally set `ALLOWED_EMAILS` (comma-separated) as an extra check inside the Worker.
 
 | Command | Purpose |
 | --- | --- |
 | `npx wrangler d1 migrations create homehq <name>` | Create a new numbered migration |
 | `npm run db:migrate:local` | Apply migrations to the local database |
 | `npm run db:migrate:remote` | Apply migrations to the Cloudflare database |
-| `npm run deploy` | Build, migrate and deploy |
+| `npm run deploy` | Build, migrate and deploy from a signed-in computer |
+| `npm run deploy:ci` | Migrate and deploy (used by Workers Builds after `npm run build`) |
 
 ## Verification and manual acceptance
 

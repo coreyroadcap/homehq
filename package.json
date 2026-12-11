@@ -3,10 +3,8 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "packageManager": "npm@11.21.3",
   "engines": {
-    "node": "^26.14.0",
-    "npm": "^11.21.3"
+    "node": ">=22.19.0"
   },
   "scripts": {
     "dev": "vite",
@@ -20,7 +18,8 @@
     "db:migrate:remote": "wrangler d1 migrations apply homehq --remote",
     "deploy": "npm run build && wrangler d1 migrations apply homehq --remote && wrangler deploy",
     "test:e2e:calendar": "HOMEHQ_E2E_CALENDAR=1 playwright test",
-    "dev:api": "wrangler dev --port 8787 --ip 127.0.0.1"
+    "dev:api": "wrangler dev --port 8787 --ip 127.0.0.1",
+    "deploy:ci": "wrangler d1 migrations apply homehq --remote && wrangler deploy"
   },
   "dependencies": {
     "@js-temporal/polyfill": "0.5.1",

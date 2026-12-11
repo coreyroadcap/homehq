@@ -9,23 +9,23 @@
     "not_found_handling": "single-page-application",
     "run_worker_first": ["/api/*"]
   },
-  // Only the custom domain is used, and Cloudflare Access protects it.
-  // The workers.dev and preview addresses stay off so nothing bypasses Access.
-  "workers_dev": false,
+  // HomeHQ lives at homehq.<account>.workers.dev, protected by Cloudflare Access
+  // (Worker → Access tab → All traffic). Preview URLs stay off.
+  "workers_dev": true,
   "preview_urls": false,
   "d1_databases": [
     {
       "binding": "DB",
       "database_name": "homehq",
-      // Replace with the id that `npx wrangler d1 create homehq` prints.
+      // The id of the "homehq" D1 database (Storage & Databases → D1 in the dashboard).
       "database_id": "00000000-0000-0000-0000-000000000000",
       "migrations_dir": "migrations"
     }
   ],
   "vars": {
-    // Fill these in from the Cloudflare Zero Trust dashboard (not secrets).
+    // From the Access application that protects this Worker (not secrets).
+    // Until both are set, every API call is refused.
     "ACCESS_TEAM_DOMAIN": "",
     "ACCESS_AUD": ""
   }
-  // Add "routes": [{ "pattern": "homehq.example.com", "custom_domain": true }] once the domain is chosen.
 }
