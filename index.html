@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>HomeHQ</title>
+    <script>
+      const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+      let themePreference
+      try {
+        themePreference = window.localStorage.getItem('homehq-theme')
+      } catch {
+        // Use the OS preference when storage is unavailable.
+      }
+      document.documentElement.classList.toggle(
+        'dark',
+        themePreference === 'dark' || (themePreference !== 'light' && systemPrefersDark),
+      )
+    </script>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

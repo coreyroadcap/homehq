@@ -1,0 +1,44 @@
+# HomeHQ implementation progress
+
+## Current implementation phase
+
+Phase 2 — Household and calendar is implemented and verified locally.
+
+## Completed work
+
+- Phase 1 is recorded in local commit `1838bd1`. The frontend, local Supabase stack, migration workflow, generated database types, and test commands are in use.
+- Added a resumable household wizard, member capabilities, profile switching, and per-browser device preferences. A member can be hidden from the dashboard and profile switcher while remaining available for calendar associations.
+- Added a monthly calendar and Sunday–Saturday dashboard calendar with event text, today and tomorrow views, and a household-local clock. Event creation supports timed and all-day ranges, optional members, location and notes, colors, and opt-in reminder offsets.
+- Added daily, weekly, monthly-by-date, and yearly recurrence. Event editing and deletion can target one occurrence, future occurrences, or the whole series.
+- Added family cards, automatic day/night theme, five-minute idle return, and an hourly weather card backed by a labeled sample adapter.
+- Added database migrations and rollback-only pgTAP fixtures, calendar unit tests, and a browser scenario backed by a disposable local Supabase project. Updated local startup and manual testing steps in the README.
+
+## Outstanding work
+
+- Choose a live forecast provider in later work. Property and equipment setup belongs with those modules in Phase 4. Background reminder delivery, authentication, and offline reads remain assigned to deployment readiness.
+
+## Technical decisions
+
+- Use Supabase transactions for setup creation, member upserts, device saves, event writes, recurrence splits, and linked member and reminder updates. Browser requests use only the local publishable key. Phase 2 grants are for the loopback-only development install.
+- Store timed events as instants alongside their wall-clock anchors and IANA time zone. Store all-day ranges with exclusive end dates. Generate RRULE occurrences inside the visible date range, then convert timed occurrences to instants.
+- For a spring clock gap, move the occurrence forward by the gap. Use the later instant for repeated autumn wall times, matching PostgreSQL. Keep separately edited occurrences as standalone events if a series timing change invalidates their original anchors.
+- Automatic theme uses light from 07:00 through 18:59 in the household time zone. System, Light, and Dark remain manual choices. Five minutes of inactivity returns home and applies the device's profile preference.
+- Reminder offsets are opt-in and appear on the open dashboard when due. The weather card uses synthetic sample values. The app rejects offline mutations instead of queuing them.
+
+## Deviations from approved documentation
+
+- Per Phase 2 approval, property, vehicles, equipment, and maintenance review are deferred to the corresponding later modules. A local fixture supplies weather until a live provider is selected.
+- Supabase CLI v3 uses `supabase/config.jsonc`. HomeHQ's npm database commands pass explicit loopback host addresses to Docker for published ports.
+
+## Verification and test results
+
+- Both Phase 2 migrations applied to the local HomeHQ database. All migrations replayed on a separate disposable database with its API, PostgreSQL, and Studio bound to loopback.
+- Lint, strict type checking, Vitest, and the production build passed. The 28 Vitest cases include daylight saving transitions, all-day ranges, recurrence exceptions, and calendar boundaries.
+- All 27 rollback-only PostgreSQL checks passed, covering household idempotency, hidden-member associations, same-household constraints, recurrence splits and cancellations, and opt-in reminders.
+- Foundation browser regression in desktop and phone Chromium passed seven checks. The desktop keyboard shortcut check was skipped in the touch profile.
+- The Phase 2 Chromium scenario passed against a disposable local database, covering setup resume, event editing, profile persistence and idle return, automatic theme, and phone viewport checks.
+
+## Known issues and blockers
+
+- The live forecast provider and device-level reminder delivery are intentionally pending. No physical phone or display has been tested.
+- Browser verification uses local Playwright binaries and temporary Ubuntu libraries. The regular browser setup command is in the README.

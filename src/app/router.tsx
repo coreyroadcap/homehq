@@ -1,0 +1,21 @@
+import { createBrowserRouter } from 'react-router'
+import { Loading } from '@/components/ui/async-state'
+import { AppShell } from './app-shell'
+import { HomePage } from './home-page'
+import { NotFoundPage } from './not-found-page'
+import { RouteErrorPage } from './route-error-page'
+
+export const router = createBrowserRouter([
+  {
+    path: '/',
+    element: <AppShell />,
+    errorElement: <RouteErrorPage />,
+    hydrateFallbackElement: <main className="mx-auto max-w-5xl p-6"><Loading>Loading HomeHQ…</Loading></main>,
+    children: [
+      { index: true, element: <HomePage /> },
+      { path: 'calendar', lazy: async () => ({ Component: (await import('@/features/calendar/calendar-page')).CalendarPage }) },
+      { path: 'settings', lazy: async () => ({ Component: (await import('@/features/household/setup-page')).SetupPage }) },
+      { path: '*', element: <NotFoundPage /> },
+    ],
+  },
+])

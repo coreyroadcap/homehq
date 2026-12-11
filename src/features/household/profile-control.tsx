@@ -1,0 +1,60 @@
+import { useEffect, useEffectEvent } from 'react'
+import { useMutation, useQueryClient } from '@tanstack/react-query'
+import { useNavigate } from 'react-router'
+import { activeProfile, deviceKey, saveDevice, useDevice, useMembers } from './household'
+
+export const idleTimeout = 5 * 60_000
+
+export function ProfileControl({ householdId }: { householdId: string }) {
+  const members = useMembers(householdId)
+  const device = useDevice(householdId)
+  const queryClient = useQueryClient()
+  const navigate = useNavigate()
+  const profiles = members.data?.filter(({ active, allow_profile_switch }) => active && allow_profile_switch) ?? []
+  const currentProfile = activeProfile(members.data ?? [], device.data)
+  const savedDefault = profiles.find(({ id }) => id === device.data?.default_member_id)?.id ?? null
+  const switchProfile = useMutation({
+    mutationFn: (id: string | null) => saveDevice(householdId, {
+      name: device.data?.name ?? 'This device',
+      profile_behavior: device.data?.profile_behavior ?? 'remember_last',
+      default_member_id: savedDefault,
+      active_member_id: id,
+    }),
+    onSuccess: () => queryClient.invalidateQueries({ queryKey: deviceKey(householdId) }),
+  })
+  const returnHome = useEffectEvent(() => {
+    void navigate('/', { replace: true })
+    if (device.data?.profile_behavior === 'return_to_default' && device.data.active_member_id !== savedDefault) {
+      switchProfile.mutate(savedDefault)
+    }
+  })
+
+  useEffect(() => {
+    let timer: number
+    function resetIdle() {
+      window.clearTimeout(timer)
+      timer = window.setTimeout(() => returnHome(), idleTimeout)
+    }
+    const events = ['pointerdown', 'pointermove', 'keydown', 'wheel', 'touchstart'] as const
+    for (const event of events) window.addEventListener(event, resetIdle, { passive: true })
+    resetIdle()
+    return () => {
+      window.clearTimeout(timer)
+      for (const event of events) window.removeEventListener(event, resetIdle)
+    }
+  }, [])
+
+  if (members.error || device.error) return <p role="alert" className="text-sm">Profiles unavailable</p>
+  if (!currentProfile || device.isPending || members.isPending) return null
+  return (
+    <div>
+      <label className="flex items-center gap-2 text-sm">Profile
+        <select className="control max-w-36" value={currentProfile.id} disabled={switchProfile.isPending}
+          onChange={(change) => switchProfile.mutate(change.target.value)}>
+          {profiles.map(({ id, display_name }) => <option key={id} value={id}>{display_name}</option>)}
+        </select>
+      </label>
+      {switchProfile.error && <p role="alert" className="text-sm">Could not save the active profile.</p>}
+    </div>
+  )
+}
