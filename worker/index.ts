@@ -1,4 +1,4 @@
-import { verifyAccess, type AccessEnv } from './access'
+import { accessToken, describeToken, verifyAccess, type AccessEnv } from './access'
 import {
   advanceHouseholdSetup, deleteCalendarEvent, getDevice, getEvents, getHousehold, getMembers, initializeHousehold,
   saveCalendarEvent, saveDevice, saveHouseholdDetails, saveHouseholdMembers, UserError, type Db, type Value,
@@ -89,11 +89,27 @@ async function handleApi(request: Request, env: Env, url: URL) {
 }
 
 export default {
-  async fetch(request, env) {
+  async fetch(request, env, ctx) {
     const url = new URL(request.url)
     if (!url.pathname.startsWith('/api/')) return env.ASSETS.fetch(request)
 
-    if (!await verifyAccess(request, env)) return json({ error: 'Sign in to HomeHQ.' }, 403)
+    const access = await verifyAccess(request, env, ctx as never)
+    if (url.pathname === '/api/access-check') {
+      // Explains a refused sign-in without returning any household data.
+      const { header, cookie } = accessToken(request)
+      return json({
+        ok: 'email' in access,
+        reason: 'refused' in access ? access.refused : null,
+        expected: { iss: env.ACCESS_TEAM_DOMAIN ? `https://${env.ACCESS_TEAM_DOMAIN}` : null, aud: env.ACCESS_AUD || null },
+        header: describeToken(header),
+        cookie: describeToken(cookie),
+        platformAccess: Boolean((ctx as { access?: unknown }).access),
+      })
+    }
+    if ('refused' in access) {
+      console.warn(`Access check refused: ${access.refused}`)
+      return json({ error: 'Sign in to HomeHQ.' }, 403)
+    }
     try {
       return await handleApi(request, env, url)
     } catch (error) {
