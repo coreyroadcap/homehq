@@ -1,0 +1,31 @@
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "homehq",
+  "main": "worker/index.ts",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./dist",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "run_worker_first": ["/api/*"]
+  },
+  // HomeHQ lives at homehq.<account>.workers.dev, protected by Cloudflare Access
+  // (Worker → Access tab → All traffic). Preview URLs stay off.
+  "workers_dev": true,
+  "preview_urls": false,
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "homehq",
+      // The id of the "homehq" D1 database (Storage & Databases → D1 in the dashboard).
+      "database_id": "b5a1691a-93de-4ffd-81dc-9a27c588d3cd",
+      "migrations_dir": "migrations"
+    }
+  ],
+  "vars": {
+    // From the Access application that protects this Worker (not secrets).
+    // Until both are set, every API call is refused.
+    "ACCESS_TEAM_DOMAIN": "",
+    "ACCESS_AUD": ""
+  }
+}

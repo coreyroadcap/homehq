@@ -3,7 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { dateInTimeZone } from '@/lib/local-date'
-import { hasDatabaseConfig, useHousehold, useMembers, type Household } from '@/features/household/household'
+import { useHousehold, useMembers, type Household } from '@/features/household/household'
 import { CalendarEventLink } from './event-link'
 import { EventEditor } from './event-editor'
 import { addDays, dateLabel, eventOccurrences, monthWindow, occurrenceIdentity, useCalendarEvents } from './calendar'
@@ -17,7 +17,6 @@ function validDate(value: string | null) {
 
 export function CalendarPage() {
   const household = useHousehold()
-  if (!hasDatabaseConfig) return <ErrorMessage message="Configure local Supabase in .env.local to open the calendar." />
   if (household.isPending) return <Loading>Loading the calendar…</Loading>
   if (household.error) return <ErrorMessage message="The household could not be loaded." retry={() => void household.refetch()} />
   if (!household.data) return <div className="space-y-4">

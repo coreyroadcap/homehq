@@ -2,6 +2,8 @@
 Version 1.0 | 2026-12-02
 
 ## Approved stack
+> **Changed 2026-12-11 (owner decision):** hosting and data moved to Cloudflare. The Worker serves the app and an `/api` JSON API backed by Cloudflare D1 (SQLite); Cloudflare Access limits the site to the household's adults and the Worker verifies the Access token on every API call. Supabase, PostgreSQL and Docker are no longer used. Where this document says PostgreSQL, JSONB, timestamptz, RLS, Supabase Storage or Realtime, read: D1 tables with checks and foreign keys, JSON text, ISO-8601 UTC text, Access plus Worker checks, Cloudflare R2 (when attachments arrive), and periodic refetching. Operations listed below run as Worker functions that write in one atomic D1 batch.
+
 React, TypeScript, Vite, Tailwind CSS, shadcn/ui, React Router, TanStack Query, IndexedDB, PostgreSQL, Supabase API/Storage/Realtime/Auth, Docker, Vitest, Playwright, private GitHub repository, eventual Cloudflare Pages hosting. Responsive PWA. Local Supabase first, private access only; secure cloud deployment later. No service-role key in browser. Cloud free tier is a target, not a verified guarantee.
 
 ## Design principles

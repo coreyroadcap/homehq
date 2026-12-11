@@ -1,5 +1,5 @@
 import { Link, NavLink, Outlet } from 'react-router'
-import { hasDatabaseConfig, useHousehold } from '@/features/household/household'
+import { useHousehold } from '@/features/household/household'
 import { ProfileControl } from '@/features/household/profile-control'
 import { ThemeControl } from './theme/theme-control'
 
@@ -19,10 +19,8 @@ export function AppShell() {
             <Link to="/" className="inline-flex min-h-11 items-center text-xl font-semibold tracking-tight">
               HomeHQ<span className="sr-only"> home</span>
             </Link>
-            {hasDatabaseConfig && <>
-              <NavLink className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold" to="/calendar">Calendar</NavLink>
-              <NavLink className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold" to="/settings">Settings</NavLink>
-            </>}
+            <NavLink className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold" to="/calendar">Calendar</NavLink>
+            <NavLink className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold" to="/settings">Settings</NavLink>
           </nav>
           <div className="flex flex-wrap items-center gap-3">
             {household.data?.setup_step === 4 && <ProfileControl householdId={household.data.id} />}

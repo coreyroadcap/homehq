@@ -3,7 +3,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage } from '@/components/ui/async-state'
-import { getSupabaseClient } from '@/lib/supabase'
+import { apiRpc } from '@/lib/api'
 import { activeProfile, useDevice, type Household, type Member } from '@/features/household/household'
 import { addDays, calendarKey, scheduledEnd, wallInstant, wallTime, type CalendarEvent, type Scope } from './calendar'
 
@@ -84,12 +84,10 @@ function EventForm({ household, members, event, source, override, original, day,
 
   const save = useMutation({
     mutationFn: async (remove: boolean) => {
-      const supabase = await getSupabaseClient()
       if (remove && event) {
-        const { error } = await supabase.rpc('delete_calendar_event', {
+        await apiRpc('delete_calendar_event', {
           p_household_id: household.id, p_event_id: event.id, p_scope: scope, p_occurrence: original,
         })
-        if (error) throw new Error(error.message)
         return
       }
       const startWall = allDay ? `${start.slice(0, 10)}T00:00` : start
@@ -98,7 +96,7 @@ function EventForm({ household, members, event, source, override, original, day,
       if (!allDay && Temporal.Instant.compare(wallInstant(startWall, zone), wallInstant(endWall, zone)) >= 0) {
         throw new Error('The end must follow the start after the time-zone change.')
       }
-      const { error } = await supabase.rpc('save_calendar_event', {
+      await apiRpc('save_calendar_event', {
         p_household_id: household.id, p_event_id: event?.id, p_occurrence: original, p_scope: scope,
         p_new_id: newId, p_created_by: activeProfile(members, device.data)?.id,
         p_data: {
@@ -107,7 +105,6 @@ function EventForm({ household, members, event, source, override, original, day,
           reminder_minutes: reminder === '' ? null : Number(reminder),
         },
       })
-      if (error) throw new Error(error.message)
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: calendarKey(household.id) })

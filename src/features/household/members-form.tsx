@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
-import { getSupabaseClient } from '@/lib/supabase'
+import { apiRpc } from '@/lib/api'
 import { membersKey, useMembers, type MemberDraft } from './household'
 
 function newMember(sortOrder: number): MemberDraft {
@@ -38,11 +38,7 @@ function MemberEditor({ householdId, members, onSaved }: {
   const queryClient = useQueryClient()
   const save = useMutation({
     mutationFn: async () => {
-      const supabase = await getSupabaseClient()
-      const { error } = await supabase.rpc('save_household_members', {
-        p_household_id: householdId, p_members: drafts,
-      })
-      if (error) throw new Error(error.message)
+      await apiRpc('save_household_members', { p_household_id: householdId, p_members: drafts })
     },
     onSuccess: async () => {
       await queryClient.invalidateQueries({ queryKey: membersKey(householdId) })
