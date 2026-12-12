@@ -7,6 +7,7 @@ import { CalendarEventLink } from '@/features/calendar/event-link'
 import { addDays, dateLabel, eventOccurrences, occurrenceIdentity, useCalendarEvents, weekStart, type Occurrence } from '@/features/calendar/calendar'
 import { activeProfile, useDevice, useMembers, type Household } from '@/features/household/household'
 import { WeatherToday } from '@/features/weather/weather-view'
+import { TodayTasks } from '@/features/tasks/today-tasks'
 
 export function Dashboard({ household }: { household: Household }) {
   const [instant, setInstant] = useState(() => Temporal.Now.instant())
@@ -73,6 +74,7 @@ export function Dashboard({ household }: { household: Household }) {
               </section>
             ))}
           </div>
+          <TodayTasks householdId={household.id} today={today} />
           <section className="space-y-3" aria-label="Weekly calendar">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-xl font-semibold">This week</h2>

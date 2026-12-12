@@ -20,7 +20,7 @@ Cloudflare Worker serving the app and an `/api` JSON API, Cloudflare D1 (SQLite)
 - Suggest a recurring all-day calendar event for recycling week (every 2 weeks), which covers the one chore the owner wants tracked without a chores module.
 Acceptance: theme no longer switches by clock; idle return follows the active profile's setting, off for profiles that turn it off; existing data is preserved.
 
-## 3. Tasks and weekly planning (next)
+## 3. Tasks and weekly planning (built 2026-12-12, in review)
 - Quick capture, backlog, optional single owner (either adult can complete), weekly commitments with an optional day, manual subtasks, an explicit decision for unfinished commitments (no automatic carry-forward), edit and undo.
 - Planning is **weekly first**. A simple day view lets you pick tasks for a day and drag them into order. **No time estimates, no actual-duration prompt, no total-time display, no suggestions or conflict warnings.**
 - Subtasks complete separately from their parent; a parent is not auto-completed and work is not double-counted.
@@ -53,7 +53,8 @@ Task templates, offline viewing, stickers, check-ins, a shared shopping list, me
 Automatic day/night theme, time estimates and actual-duration tracking, task suggestions, adult status/availability cards, the Rocking Chair timer, external calendar sync, and bills/money. Also still excluded from the original plan: messaging, full inventory, OCR, homeschool module and automated daily planning.
 
 ## Open implementation decisions
-- Weekly planned/unplanned cutoff, and when the weekly meeting happens given a Sunday–Saturday week (Saturday evening for the coming week, or Sunday for the week just started).
+- Weekly planned/unplanned cutoff: default chosen in Phase 3 is "committed by the end of the week's Sunday" (see docs/PROGRESS.md); change it if the weekly meeting lands elsewhere.
+- When the weekly meeting happens given a Sunday–Saturday week (Saturday evening for the coming week, or Sunday for the week just started).
 - Exact DDL, indexes and constraints for each phase; meter reconciliation and historical correction edge cases.
 - Display sign-in method, notification delivery on iPhone (web push needs the app installed to the home screen), live-update mechanism (Durable Objects or polling), backup schedule and retention.
 

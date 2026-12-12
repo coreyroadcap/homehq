@@ -6,6 +6,10 @@ import {
 import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
 import { getQuestionnaire, saveFeatureVote } from './questionnaire'
 import { deleteProject, getProjects, readProjectInput, saveProject } from './projects'
+import {
+  createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskEdit, readTaskPlan, reorderTasks,
+  setTaskDone, setTaskDropped,
+} from './tasks'
 
 interface Env extends AccessEnv {
   DB: D1Database
@@ -70,6 +74,13 @@ const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unk
   }),
   save_house_project: (db, a, email) => saveProject(db, text(a, 'p_household_id'), readProjectInput(a.p_project), email),
   delete_house_project: (db, a) => deleteProject(db, text(a, 'p_household_id'), text(a, 'p_project_id')),
+  create_task: (db, a, email) => createTask(db, text(a, 'p_household_id'), readNewTask(a.p_task), email),
+  edit_task: (db, a) => editTask(db, text(a, 'p_household_id'), readTaskEdit(a.p_task)),
+  plan_task: (db, a, email) => planTask(db, text(a, 'p_household_id'), readTaskPlan(a.p_plan), email),
+  reorder_tasks: (db, a) => reorderTasks(db, text(a, 'p_household_id'), a.p_ids),
+  set_task_done: (db, a, email) => setTaskDone(db, text(a, 'p_household_id'), text(a, 'p_task_id'), a.p_done === true, email),
+  set_task_dropped: (db, a, email) => setTaskDropped(db, text(a, 'p_household_id'), text(a, 'p_task_id'), a.p_dropped === true, email),
+  delete_task: (db, a) => deleteTask(db, text(a, 'p_household_id'), text(a, 'p_task_id')),
   save_feature_vote: (db, a, email) => saveFeatureVote(db, email, {
     questionId: text(a, 'p_question_id'), choice: a.p_choice, comment: a.p_comment,
   }),
@@ -86,6 +97,7 @@ async function handleApi(request: Request, env: Env, url: URL, email: string) {
     if (parts[0] === 'households' && parts[1]) {
       if (parts.length === 3 && parts[2] === 'members') return json(await getMembers(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'events') return json(await getEvents(db, parts[1]))
+      if (parts.length === 3 && parts[2] === 'tasks') return json(await getTasks(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'projects') return json(await getProjects(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'weather') return json(await getWeather(db, parts[1], outbound))
       if (parts.length === 4 && parts[2] === 'devices') return json(await getDevice(db, parts[1], parts[3]))

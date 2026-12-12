@@ -1,0 +1,521 @@
+import { useEffect, useId, useMemo, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router'
+import { Button } from '@/components/ui/button'
+import { ErrorMessage, Loading } from '@/components/ui/async-state'
+import { cn } from '@/lib/utils'
+import { dateLabel } from '@/features/calendar/calendar'
+import { useHousehold, useMembers, type Household, type Member } from '@/features/household/household'
+import { nameFromEmail } from '@/features/questionnaire/questionnaire'
+import { addDays, isDate, isSunday, summarizeWeek, sundayOf, type Commitment, type Task, type TaskPlan } from '@shared/tasks'
+import { buildBoard, useTaskAction, useTasks, useToday, type TaskAction, type TaskBoard } from './tasks'
+import { SortableList } from './sortable-list'
+
+export function TasksPage() {
+  const household = useHousehold()
+  return (
+    <div className="mx-auto max-w-3xl space-y-5">
+      <header className="space-y-1">
+        <h1 className="text-2xl font-semibold sm:text-3xl">Tasks</h1>
+        <p className="text-muted-foreground">Pick what gets done this week. Put it on a day if you like.</p>
+      </header>
+      {household.isPending ? <Loading>Loading the household…</Loading>
+        : household.error ? <ErrorMessage message={`The household could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
+          : household.data?.setup_step !== 4 ? (
+            <p>Finish <Link className="font-medium text-primary underline" to="/settings">household setup</Link> first.</p>
+          ) : <Tasks household={household.data} />}
+    </div>
+  )
+}
+
+function Secondary({ className, ...props }: ComponentProps<'button'>) {
+  return <button type="button" className={cn('secondary', className)} {...props} />
+}
+
+interface Undo { label: string; action: TaskAction }
+
+/** Everything a task row needs, passed down once instead of through every component. */
+interface Ctx {
+  board: TaskBoard
+  adults: Member[]
+  today: string
+  run: (action: TaskAction, undo?: Undo) => void
+  open: string | null
+  setOpen: (id: string | null) => void
+}
+
+const weekLabel = (weekStart: string) => {
+  const end = addDays(weekStart, 6)
+  const sameMonth = weekStart.slice(5, 7) === end.slice(5, 7)
+  return `${dateLabel(weekStart, { month: 'short', day: 'numeric' })} – ${dateLabel(end, sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`
+}
+
+function relativeWeek(weekStart: string, today: string) {
+  const current = sundayOf(today)
+  if (weekStart === current) return 'This week'
+  if (weekStart === addDays(current, 7)) return 'Next week'
+  if (weekStart === addDays(current, -7)) return 'Last week'
+  return null
+}
+
+function Tasks({ household }: { household: Household }) {
+  const query = useTasks(household.id)
+  const members = useMembers(household.id)
+  const action = useTaskAction(household.id)
+  const today = useToday(household.time_zone)
+  const [params, setParams] = useSearchParams()
+  const [open, setOpen] = useState<string | null>(null)
+  const [undo, setUndo] = useState<Undo | null>(null)
+
+  // The undo bar steps aside after a few seconds so it doesn't cover the list.
+  useEffect(() => {
+    if (!undo) return
+    const timer = window.setTimeout(() => setUndo(null), 8000)
+    return () => window.clearTimeout(timer)
+  }, [undo])
+
+  const thisWeek = sundayOf(today)
+  const view = params.get('view') === 'backlog' ? 'backlog' : 'week'
+  const weekParam = params.get('week')
+  const week = weekParam && isSunday(weekParam) ? weekParam : thisWeek
+  const dayParam = params.get('day')
+  const day = dayParam && isDate(dayParam) ? dayParam : null
+
+  const board = useMemo(() => buildBoard(query.data?.tasks ?? [], today), [query.data, today])
+  const adults = (members.data ?? []).filter((m) => m.active && m.member_type === 'adult')
+
+  if (query.isPending) return <Loading>Loading tasks…</Loading>
+  if (query.error) return <ErrorMessage message={`Tasks could not be loaded. ${query.error.message}`} retry={() => void query.refetch()} />
+
+  const run = (next: TaskAction, nextUndo?: Undo) => {
+    action.mutate(next)
+    setUndo(nextUndo ?? null)
+  }
+  const ctx: Ctx = { board, adults, today, run, open, setOpen }
+
+  const go = (next: Record<string, string | null>) => {
+    const merged = new URLSearchParams(params)
+    for (const [k, v] of Object.entries(next)) if (v === null) merged.delete(k); else merged.set(k, v)
+    if (merged.get('week') === thisWeek) merged.delete('week')
+    setParams(merged, { replace: true })
+    setOpen(null)
+  }
+
+  return (
+    <div className="space-y-5">
+      <div role="tablist" aria-label="Tasks view" className="grid grid-cols-2 rounded-lg border border-border bg-muted p-1 sm:max-w-sm">
+        {(['week', 'backlog'] as const).map((tab) => (
+          <button key={tab} type="button" role="tab" aria-selected={view === tab}
+            className={cn('min-h-11 rounded-md text-sm font-medium text-muted-foreground', view === tab && 'bg-card text-foreground shadow-sm')}
+            onClick={() => go({ view: tab === 'backlog' ? 'backlog' : null, day: null })}>
+            {tab === 'week' ? 'Week' : `Backlog${board.backlog.filter((t) => t.status === 'open').length ? ` (${board.backlog.filter((t) => t.status === 'open').length})` : ''}`}
+          </button>
+        ))}
+      </div>
+
+      {view === 'backlog' ? <BacklogView ctx={ctx} thisWeek={thisWeek} />
+        : day && day >= week && day <= addDays(week, 6) ? <DayView ctx={ctx} week={week} day={day} go={go} />
+          : <WeekView ctx={ctx} week={week} thisWeek={thisWeek} commitments={query.data.commitments} go={go} />}
+
+      {action.error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
+        Not saved. {action.error.message}
+      </p>}
+
+      {undo && (
+        <div role="status" className="fixed inset-x-0 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] z-30 mx-auto flex w-[min(28rem,calc(100%-2rem))] items-center gap-3 rounded-xl bg-foreground px-4 py-2 text-background shadow-lg sm:bottom-6">
+          <span className="flex-1 text-sm">{undo.label}</span>
+          <button type="button" className="min-h-11 px-2 text-sm font-semibold underline"
+            onClick={() => { action.mutate(undo.action); setUndo(null) }}>Undo</button>
+          <button type="button" aria-label="Dismiss" className="min-h-11 px-2 text-lg" onClick={() => setUndo(null)}>×</button>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (title: string) => void }) {
+  const [title, setTitle] = useState('')
+  const id = useId()
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    if (!title.trim()) return
+    onAdd(title.trim())
+    setTitle('')
+  }
+  return (
+    <form onSubmit={submit} className="flex gap-2">
+      <label htmlFor={id} className="sr-only">{placeholder}</label>
+      <input id={id} value={title} maxLength={200} placeholder={placeholder} enterKeyHint="done" autoComplete="off"
+        onChange={(e) => setTitle(e.target.value)} className="control flex-1" />
+      <Button type="submit" disabled={!title.trim()}>Add</Button>
+    </form>
+  )
+}
+
+const newTask = (title: string, plan: Pick<TaskPlan, 'week_start' | 'day'>): TaskAction =>
+  ({ kind: 'create', task: { id: crypto.randomUUID(), title, ...plan } })
+
+function WeekView({ ctx, week, thisWeek, commitments, go }: {
+  ctx: Ctx; week: string; thisWeek: string; commitments: Commitment[]
+  go: (next: Record<string, string | null>) => void
+}) {
+  const { anyDay, days } = ctx.board.week(week)
+  const summary = summarizeWeek(commitments, week)
+  const relative = relativeWeek(week, ctx.today)
+  return (
+    <div className="space-y-5">
+      <div className="flex items-center gap-2">
+        <Secondary className="w-11 px-0" aria-label="Previous week" onClick={() => go({ week: addDays(week, -7), day: null })}>‹</Secondary>
+        <div className="flex-1 text-center">
+          <h2 className="text-lg font-semibold">{relative ?? `Week of ${dateLabel(week, { month: 'short', day: 'numeric' })}`}</h2>
+          <p className="text-sm text-muted-foreground">{weekLabel(week)}</p>
+        </div>
+        <Secondary className="w-11 px-0" aria-label="Next week" onClick={() => go({ week: addDays(week, 7), day: null })}>›</Secondary>
+      </div>
+      {week !== thisWeek && (
+        <button type="button" className="min-h-11 text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => go({ week: null, day: null })}>
+          Back to this week
+        </button>
+      )}
+
+      {week === thisWeek && ctx.board.needsDecision.length > 0 && <DecisionPanel ctx={ctx} thisWeek={thisWeek} />}
+
+      <QuickAdd placeholder={`Add to ${relative?.toLowerCase() ?? 'this week'}`}
+        onAdd={(title) => ctx.run(newTask(title, { week_start: week, day: null }))} />
+
+      {(summary.planned > 0 || summary.added > 0) && (
+        <p className="text-sm text-muted-foreground">
+          {[summary.planned > 0 && `Planned: ${summary.plannedDone} of ${summary.planned} done`,
+            summary.added > 0 && `Added during the week: ${summary.addedDone} of ${summary.added} done`].filter(Boolean).join(' · ')}
+        </p>
+      )}
+
+      <section aria-labelledby="any-day" className="space-y-2">
+        <h3 id="any-day" className="font-semibold">Any day <span className="text-sm font-normal text-muted-foreground">{anyDay.length || ''}</span></h3>
+        {anyDay.length ? <TaskList ctx={ctx} tasks={anyDay} /> : <p className="text-sm text-muted-foreground">Nothing yet. Add tasks above or pull them in from the backlog.</p>}
+      </section>
+
+      <div className="space-y-3">
+      {Array.from({ length: 7 }, (_, i) => addDays(week, i)).map((d) => {
+        const list = days.get(d) ?? []
+        const isToday = d === ctx.today
+        return (
+          <section key={d} aria-labelledby={`day-${d}`} className={cn('space-y-2 rounded-xl', isToday && 'border border-ring p-3')}>
+            <div className="flex items-center justify-between gap-2">
+              <h3 id={`day-${d}`} className="font-semibold">
+                {dateLabel(d, { weekday: 'long', month: 'short', day: 'numeric' })}
+                {isToday && <span className="ml-2 text-sm font-normal text-primary">Today</span>}
+                {!list.length && <span className="ml-2 text-sm font-normal text-muted-foreground">Nothing planned</span>}
+              </h3>
+              <Secondary className="min-h-9 px-3 text-xs" onClick={() => go({ day: d })}>
+                Plan day<span className="sr-only"> {dateLabel(d, { weekday: 'long' })}</span>
+              </Secondary>
+            </div>
+            {list.length > 0 && <TaskList ctx={ctx} tasks={list} />}
+          </section>
+        )
+      })}
+      </div>
+    </div>
+  )
+}
+
+function DecisionPanel({ ctx, thisWeek }: { ctx: Ctx; thisWeek: string }) {
+  const tasks = ctx.board.needsDecision
+  const plan = (task: Task, week_start: string | null): TaskAction => ({ kind: 'plan', plan: { id: task.id, week_start, day: null } })
+  return (
+    <section aria-labelledby="needs-decision" className="space-y-3 rounded-xl border border-amber-400 bg-amber-50 p-4 text-amber-950 dark:border-amber-700 dark:bg-amber-950/60 dark:text-amber-50">
+      <div>
+        <h3 id="needs-decision" className="font-semibold">Unfinished from earlier weeks</h3>
+        <p className="text-sm">Nothing moves on its own. Decide where each one goes; its history is kept either way.</p>
+      </div>
+      <ul className="space-y-2">
+        {tasks.map((task) => (
+          <li key={task.id} className="rounded-lg bg-card p-3 text-card-foreground">
+            <p className="font-medium">{task.title}</p>
+            <p className="text-xs text-muted-foreground">From the week of {dateLabel(task.week_start!, { month: 'short', day: 'numeric' })}</p>
+            <div className="mt-2 grid grid-cols-3 gap-2">
+              <Button className="min-h-10 px-2 text-xs" onClick={() => ctx.run(plan(task, thisWeek))}>This week</Button>
+              <Secondary className="min-h-10 px-2 text-xs" onClick={() => ctx.run(plan(task, null))}>Backlog</Secondary>
+              <Secondary className="min-h-10 px-2 text-xs" onClick={() => ctx.run({ kind: 'drop', id: task.id, dropped: true },
+                { label: `Dropped “${task.title}”`, action: { kind: 'drop', id: task.id, dropped: false } })}>Drop</Secondary>
+            </div>
+          </li>
+        ))}
+      </ul>
+      {tasks.length > 1 && (
+        <div className="flex flex-wrap gap-2">
+          <Button className="min-h-10 text-xs" onClick={() => tasks.forEach((t) => ctx.run(plan(t, thisWeek)))}>All to this week</Button>
+          <Secondary className="min-h-10 text-xs" onClick={() => tasks.forEach((t) => ctx.run(plan(t, null)))}>All to backlog</Secondary>
+        </div>
+      )}
+    </section>
+  )
+}
+
+function DayView({ ctx, week, day, go }: { ctx: Ctx; week: string; day: string; go: (next: Record<string, string | null>) => void }) {
+  const { anyDay, days } = ctx.board.week(week)
+  const list = days.get(day) ?? []
+  const otherDays = [...days.entries()].filter(([d]) => d !== day).flatMap(([, tasks]) => tasks).filter((t) => t.status === 'open')
+  const backlog = ctx.board.backlog.filter((t) => t.status === 'open')
+  const [showBacklog, setShowBacklog] = useState(false)
+  const pick = (task: Task) => ctx.run({ kind: 'plan', plan: { id: task.id, week_start: week, day } },
+    { label: `Added “${task.title}” to ${dateLabel(day, { weekday: 'long' })}`, action: { kind: 'plan', plan: { id: task.id, week_start: task.week_start, day: task.day, undo: true } } })
+  const step = (n: number) => {
+    const next = addDays(day, n)
+    go({ day: next, week: sundayOf(next) })
+  }
+  return (
+    <div className="space-y-5">
+      <button type="button" className="min-h-11 text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => go({ day: null })}>
+        ‹ Back to the week
+      </button>
+      <div className="flex items-center gap-2">
+        <Secondary className="w-11 px-0" aria-label="Previous day" onClick={() => step(-1)}>‹</Secondary>
+        <div className="flex-1 text-center">
+          <h2 className="text-lg font-semibold">{dateLabel(day, { weekday: 'long', month: 'short', day: 'numeric' })}</h2>
+          {day === ctx.today && <p className="text-sm text-primary">Today</p>}
+        </div>
+        <Secondary className="w-11 px-0" aria-label="Next day" onClick={() => step(1)}>›</Secondary>
+      </div>
+
+      <QuickAdd placeholder={`Add to ${dateLabel(day, { weekday: 'long' })}`} onAdd={(title) => ctx.run(newTask(title, { week_start: week, day }))} />
+
+      <section aria-label="Planned for this day" className="space-y-2">
+        {list.length ? <TaskList ctx={ctx} tasks={list} /> : <p className="text-sm text-muted-foreground">Nothing planned yet. Pick from the lists below.</p>}
+        {list.filter((t) => t.status === 'open').length > 1 && <p className="text-xs text-muted-foreground">Drag the dotted handle to put tasks in order.</p>}
+      </section>
+
+      <PickList title="This week, any day" tasks={anyDay.filter((t) => t.status === 'open')} onPick={pick}
+        empty="Every task this week already has a day." />
+      {otherDays.length > 0 && <PickList title="Planned on other days" tasks={otherDays} onPick={pick} showDay />}
+      <section className="space-y-2">
+        <button type="button" aria-expanded={showBacklog} className="min-h-11 font-semibold" onClick={() => setShowBacklog(!showBacklog)}>
+          {showBacklog ? '▾' : '▸'} From the backlog <span className="text-sm font-normal text-muted-foreground">{backlog.length}</span>
+        </button>
+        {showBacklog && <PickList tasks={backlog} onPick={pick} empty="The backlog is empty." />}
+      </section>
+    </div>
+  )
+}
+
+function PickList({ title, tasks, onPick, empty, showDay }: {
+  title?: string; tasks: Task[]; onPick: (task: Task) => void; empty?: string; showDay?: boolean
+}) {
+  const content = tasks.length ? (
+    <ul className="space-y-1">
+      {tasks.map((task) => (
+        <li key={task.id} className="flex items-center gap-2 rounded-lg border border-border bg-card px-3">
+          <span className="flex-1 py-2">
+            {task.title}
+            {showDay && task.day && <span className="block text-xs text-muted-foreground">{dateLabel(task.day, { weekday: 'long' })}</span>}
+          </span>
+          <Secondary className="min-h-10 px-3 text-xs" onClick={() => onPick(task)}>
+            Add<span className="sr-only"> {task.title}</span>
+          </Secondary>
+        </li>
+      ))}
+    </ul>
+  ) : empty ? <p className="text-sm text-muted-foreground">{empty}</p> : null
+  if (!title) return content
+  return <section className="space-y-2"><h3 className="font-semibold">{title}</h3>{content}</section>
+}
+
+function BacklogView({ ctx, thisWeek }: { ctx: Ctx; thisWeek: string }) {
+  const [showDropped, setShowDropped] = useState(false)
+  const { backlog, dropped } = ctx.board
+  return (
+    <div className="space-y-5">
+      <QuickAdd placeholder="Add to the backlog" onAdd={(title) => ctx.run(newTask(title, { week_start: null, day: null }))} />
+      {backlog.length ? <TaskList ctx={ctx} tasks={backlog} quickPlan={thisWeek} />
+        : <p className="panel text-muted-foreground">The backlog is empty. Jot things down here as they come up, then pick them for a week.</p>}
+      {dropped.length > 0 && (
+        <section className="space-y-2">
+          <button type="button" aria-expanded={showDropped} className="min-h-11 text-sm font-medium text-primary" onClick={() => setShowDropped(!showDropped)}>
+            {showDropped ? 'Hide dropped tasks' : `Show ${dropped.length} dropped ${dropped.length === 1 ? 'task' : 'tasks'}`}
+          </button>
+          {showDropped && (
+            <ul className="space-y-1">
+              {dropped.map((task) => (
+                <li key={task.id} className="flex items-center gap-2 rounded-lg border border-border px-3 text-muted-foreground">
+                  <span className="flex-1 py-2 line-through">{task.title}</span>
+                  <Secondary className="min-h-10 px-3 text-xs" onClick={() => ctx.run({ kind: 'drop', id: task.id, dropped: false })}>
+                    Bring back<span className="sr-only"> {task.title}</span>
+                  </Secondary>
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      )}
+    </div>
+  )
+}
+
+function TaskList({ ctx, tasks, quickPlan }: { ctx: Ctx; tasks: Task[]; quickPlan?: string }) {
+  return (
+    <SortableList items={tasks} sortable={(t) => t.status === 'open'} label={(t) => t.title}
+      onReorder={(ids) => ctx.run({ kind: 'reorder', ids })}
+      render={(task, handle) => <TaskRow ctx={ctx} task={task} handle={handle} quickPlan={quickPlan} />} />
+  )
+}
+
+function Check({ checked, label, onChange, small }: { checked: boolean; label: string; onChange: (v: boolean) => void; small?: boolean }) {
+  return (
+    <label className="flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center">
+      <input type="checkbox" checked={checked} onChange={(e) => onChange(e.target.checked)} aria-label={label}
+        className={cn('accent-primary', small ? 'size-5' : 'size-6')} />
+    </label>
+  )
+}
+
+function TaskRow({ ctx, task, handle, quickPlan }: { ctx: Ctx; task: Task; handle: ReactNode; quickPlan?: string }) {
+  const subtasks = ctx.board.subtasks(task.id)
+  const owner = ctx.adults.find((m) => m.id === task.owner_member_id)
+  const expanded = ctx.open === task.id
+  const done = task.status === 'done'
+  const toggle = (value: boolean) => ctx.run({ kind: 'done', id: task.id, done: value },
+    value ? { label: `Done: “${task.title}”`, action: { kind: 'done', id: task.id, done: false } } : undefined)
+  const meta = [
+    owner?.display_name,
+    subtasks.length ? `${subtasks.filter((s) => s.status === 'done').length}/${subtasks.length} steps` : null,
+    done && task.completed_by ? `Done by ${nameFromEmail(task.completed_by)}` : null,
+  ].filter(Boolean)
+  return (
+    <article className={cn('rounded-xl border border-border bg-card text-card-foreground', expanded && 'ring-2 ring-primary/40')}>
+      <div className="flex items-center gap-1 pr-2 pl-1">
+        {handle ?? <span className="w-8 shrink-0" />}
+        <Check checked={done} label={`${task.title} done`} onChange={toggle} />
+        <button type="button" aria-expanded={expanded} onClick={() => ctx.setOpen(expanded ? null : task.id)} className="min-h-11 flex-1 py-2 text-left">
+          <span className={cn('block font-medium', done && 'text-muted-foreground line-through')}>{task.title}</span>
+          {meta.length > 0 && <span className="block text-xs text-muted-foreground">{meta.join(' · ')}</span>}
+        </button>
+        {quickPlan && task.status === 'open' && (
+          <Secondary className="min-h-9 shrink-0 px-2 text-xs" onClick={() => ctx.run({ kind: 'plan', plan: { id: task.id, week_start: quickPlan, day: null } },
+            { label: `Added “${task.title}” to this week`, action: { kind: 'plan', plan: { id: task.id, week_start: null, day: null, undo: true } } })}>
+            This week<span className="sr-only">: {task.title}</span>
+          </Secondary>
+        )}
+      </div>
+      {expanded && <TaskDetail ctx={ctx} task={task} subtasks={subtasks} />}
+    </article>
+  )
+}
+
+function TaskDetail({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: Task[] }) {
+  const [title, setTitle] = useState(task.title)
+  const [notes, setNotes] = useState(task.notes ?? '')
+  const [owner, setOwner] = useState(task.owner_member_id ?? '')
+  const [confirmDelete, setConfirmDelete] = useState(false)
+  const ids = { title: useId(), notes: useId(), owner: useId(), week: useId(), day: useId() }
+  const dirty = title.trim() !== task.title || (notes.trim() || null) !== task.notes || (owner || null) !== task.owner_member_id
+  const thisWeek = sundayOf(ctx.today)
+  const weeks = [null, thisWeek, addDays(thisWeek, 7), addDays(thisWeek, 14), addDays(thisWeek, 21)]
+  if (task.week_start && !weeks.includes(task.week_start)) weeks.push(task.week_start)
+
+  function save(event: FormEvent) {
+    event.preventDefault()
+    if (!title.trim()) return
+    ctx.run({ kind: 'edit', task: { id: task.id, title: title.trim(), notes: notes.trim() || null, owner_member_id: owner || null } })
+  }
+  const plan = (week_start: string | null, day: string | null) => ctx.run({ kind: 'plan', plan: { id: task.id, week_start, day } },
+    { label: `Moved “${task.title}”`, action: { kind: 'plan', plan: { id: task.id, week_start: task.week_start, day: task.day, undo: true } } })
+
+  return (
+    <div className="space-y-4 border-t border-border p-3 sm:p-4">
+      <form onSubmit={save} className="space-y-3">
+        <div className="field">
+          <label htmlFor={ids.title}>Task</label>
+          <input id={ids.title} required maxLength={200} value={title} onChange={(e) => setTitle(e.target.value)} className="control" />
+        </div>
+        <div className="field">
+          <label htmlFor={ids.owner}>Owner</label>
+          <select id={ids.owner} value={owner} onChange={(e) => setOwner(e.target.value)} className="control">
+            <option value="">Anyone</option>
+            {ctx.adults.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
+          </select>
+        </div>
+        <div className="field">
+          <label htmlFor={ids.notes}>Notes</label>
+          <textarea id={ids.notes} rows={2} maxLength={4000} value={notes} onChange={(e) => setNotes(e.target.value)} className="control" />
+        </div>
+        {dirty && <Button type="submit">Save changes</Button>}
+      </form>
+
+      <Subtasks ctx={ctx} task={task} subtasks={subtasks} />
+
+      {task.status === 'open' && (
+        <div className="grid grid-cols-2 gap-2">
+          <div className="field">
+            <label htmlFor={ids.week}>Week</label>
+            <select id={ids.week} value={task.week_start ?? ''} className="control"
+              onChange={(e) => plan(e.target.value || null, null)}>
+              {weeks.map((w) => <option key={w ?? 'backlog'} value={w ?? ''}>
+                {w ? relativeWeek(w, ctx.today) ?? `Week of ${dateLabel(w, { month: 'short', day: 'numeric' })}` : 'Backlog'}
+              </option>)}
+            </select>
+          </div>
+          <div className="field">
+            <label htmlFor={ids.day}>Day</label>
+            <select id={ids.day} value={task.day ?? ''} className="control" disabled={!task.week_start}
+              onChange={(e) => plan(task.week_start, e.target.value || null)}>
+              <option value="">Any day</option>
+              {task.week_start && Array.from({ length: 7 }, (_, i) => addDays(task.week_start!, i)).map((d) => (
+                <option key={d} value={d}>{dateLabel(d, { weekday: 'long' })}</option>
+              ))}
+            </select>
+          </div>
+        </div>
+      )}
+
+      {task.status === 'done' && task.completed_at && (
+        <p className="text-sm text-muted-foreground">
+          Done {new Date(task.completed_at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          {task.completed_by && ` by ${nameFromEmail(task.completed_by)}`}
+        </p>
+      )}
+
+      <div className="flex flex-wrap items-center gap-2">
+        {task.status === 'open' && (
+          <Secondary onClick={() => {
+            ctx.setOpen(null)
+            ctx.run({ kind: 'drop', id: task.id, dropped: true }, { label: `Dropped “${task.title}”`, action: { kind: 'drop', id: task.id, dropped: false } })
+          }}>Drop</Secondary>
+        )}
+        {confirmDelete ? (
+          <Button className="ml-auto bg-red-700 text-white hover:bg-red-800" onClick={() => { ctx.setOpen(null); ctx.run({ kind: 'delete', id: task.id }) }}>
+            Yes, delete for good
+          </Button>
+        ) : (
+          <Button className="ml-auto bg-transparent text-red-700 hover:bg-muted dark:text-red-300" onClick={() => setConfirmDelete(true)}>Delete</Button>
+        )}
+      </div>
+      <p className="text-xs text-muted-foreground">Drop keeps the task and its history (bring it back from the backlog). Delete removes it completely.</p>
+    </div>
+  )
+}
+
+function Subtasks({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: Task[] }) {
+  return (
+    <section className="space-y-1" aria-label={`Steps for ${task.title}`}>
+      <h4 className="text-sm font-medium">Steps</h4>
+      {subtasks.length > 0 && (
+        <ul>
+          {subtasks.map((sub) => (
+            <li key={sub.id} className="flex items-center gap-1">
+              <Check small checked={sub.status === 'done'} label={`${sub.title} done`}
+                onChange={(value) => ctx.run({ kind: 'done', id: sub.id, done: value })} />
+              <span className="flex-1 text-sm">
+                <span className={cn(sub.status === 'done' && 'text-muted-foreground line-through')}>{sub.title}</span>
+                {sub.status === 'done' && sub.completed_by && <span className="ml-1 text-xs text-muted-foreground">{nameFromEmail(sub.completed_by)}</span>}
+              </span>
+              <button type="button" aria-label={`Remove step ${sub.title}`} className="min-h-11 min-w-11 text-muted-foreground hover:text-foreground"
+                onClick={() => ctx.run({ kind: 'delete', id: sub.id })}>×</button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <QuickAdd placeholder="Add a step" onAdd={(title) => ctx.run({ kind: 'create', task: { id: crypto.randomUUID(), title, parent_id: task.id } })} />
+      {subtasks.length > 0 && <p className="text-xs text-muted-foreground">Steps and the task are checked off separately.</p>}
+    </section>
+  )
+}
