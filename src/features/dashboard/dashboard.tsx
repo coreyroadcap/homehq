@@ -42,14 +42,14 @@ export function Dashboard({ household }: { household: Household }) {
   }
 
   return (
-    <div className="space-y-7">
-      <div className="flex flex-wrap items-start justify-between gap-5">
+    <div className="space-y-5 sm:space-y-7">
+      <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-2">
         <div>
-          <h1 className="text-3xl font-semibold tracking-tight sm:text-4xl">{household.name}</h1>
-          <p className="mt-2 text-muted-foreground">{active ? `Viewing as ${active.display_name}` : 'Household overview'}</p>
+          <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">{household.name}</h1>
+          <p className="mt-1 text-sm text-muted-foreground sm:mt-2 sm:text-base">{active ? `Viewing as ${active.display_name}` : 'Household overview'}</p>
         </div>
         <div>
-          <time dateTime={instant.toString()} className="block text-3xl font-semibold tabular-nums">
+          <time dateTime={instant.toString()} className="block text-2xl font-semibold tabular-nums sm:text-3xl">
             {new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: household.time_zone }).format(instant.epochMilliseconds)}
           </time>
           <p className="text-sm text-muted-foreground">{dateLabel(today)}</p>
@@ -63,7 +63,7 @@ export function Dashboard({ household }: { household: Household }) {
           {reminderEvents.length > 0 && <section className="panel space-y-2">
             <h2 className="text-lg font-semibold">Event reminders</h2>{eventList(reminderEvents)}
           </section>}
-          <div className="grid gap-4 sm:grid-cols-2">
+          <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             {[['Today', today], ['Tomorrow', tomorrow]].map(([label, day]) => (
               <section className="panel space-y-2" key={day}>
                 <h2 className="text-lg font-semibold">{label}</h2>
@@ -78,7 +78,7 @@ export function Dashboard({ household }: { household: Household }) {
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-7">
               {Array.from({ length: 7 }, (_, index) => addDays(firstDay, index)).map((day) => (
-                <section className={`min-w-0 space-y-2 rounded-lg border p-2 ${day === today ? 'border-ring bg-card' : 'border-border'}`}
+                <section className={`min-w-0 space-y-2 rounded-lg border p-2 ${day === today ? 'border-ring bg-card' : 'border-border'} ${day !== today && !dailyEvents(day).length ? 'hidden sm:block' : ''}`}
                   key={day} aria-current={day === today ? 'date' : undefined}>
                   <h3 className="text-sm font-semibold">{dateLabel(day, { weekday: 'short', day: 'numeric' })}</h3>
                   {dailyEvents(day).length ? dailyEvents(day).map((occurrence) => <CalendarEventLink key={occurrenceIdentity(occurrence)}

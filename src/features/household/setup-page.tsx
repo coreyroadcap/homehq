@@ -8,10 +8,25 @@ import { householdKey, useHousehold, useMembers, type Household } from './househ
 import { MembersForm } from './members-form'
 import { DeviceSettings } from './device-settings'
 import { LocationSettings } from '@/features/weather/location-settings'
+import { ThemeControl } from '@/app/theme/theme-control'
 
 const stepNames = ['Household', 'Members', 'Family schedule', 'Review']
 
 export function SetupPage() {
+  const household = useHousehold()
+  return (
+    <div className="space-y-8">
+      <SetupContent />
+      <section className="panel max-w-3xl space-y-4">
+        <h2 className="text-xl font-semibold">Display and sign-in</h2>
+        <ThemeControl timeZone={household.data?.time_zone} />
+        <a className="secondary" href="/cdn-cgi/access/logout">Sign out</a>
+      </section>
+    </div>
+  )
+}
+
+function SetupContent() {
   const household = useHousehold()
   if (household.isPending) return <Loading>Loading household setup…</Loading>
   if (household.error) return <ErrorMessage message={`Household setup could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
@@ -99,7 +114,7 @@ function Review({ household }: { household: Household }) {
 function HouseholdSettings({ household }: { household: Household }) {
   return (
     <section className="max-w-3xl space-y-8">
-      <h1 className="text-3xl font-semibold">Household settings</h1>
+      <h1 className="text-2xl font-semibold sm:text-3xl">Household settings</h1>
       <section className="panel space-y-4">
         <h2 className="text-xl font-semibold">Household</h2>
         <HouseholdDetails household={household} />

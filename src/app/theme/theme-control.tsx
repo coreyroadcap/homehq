@@ -1,9 +1,14 @@
-import { useEffect, useState } from 'react'
-import { isThemePreference, readThemePreference, saveThemePreference } from './theme-preference'
+import { useEffect, useSyncExternalStore } from 'react'
+import { isThemePreference, readThemePreference, setThemePreference, subscribeThemePreference } from './theme-preference'
 
-export function ThemeControl({ timeZone }: { timeZone?: string }) {
-  const [preference, setPreference] = useState(readThemePreference)
-  const theme = preference ?? (timeZone ? 'automatic' : 'system')
+function useTheme(timeZone?: string) {
+  const preference = useSyncExternalStore(subscribeThemePreference, readThemePreference)
+  return preference ?? (timeZone ? 'automatic' : 'system')
+}
+
+/** Keeps the page's light or dark class in step with the saved preference. Renders nothing. */
+export function ThemeApplier({ timeZone }: { timeZone?: string }) {
+  const theme = useTheme(timeZone)
 
   useEffect(() => {
     const media = window.matchMedia('(prefers-color-scheme: dark)')
@@ -27,22 +32,24 @@ export function ThemeControl({ timeZone }: { timeZone?: string }) {
     }
   }, [theme, timeZone])
 
+  return null
+}
+
+export function ThemeControl({ timeZone }: { timeZone?: string }) {
+  const theme = useTheme(timeZone)
   return (
-    <label className="flex items-center gap-2 text-sm">
+    <label className="field">
       Theme
       <select
-        className="min-h-11 rounded-md border border-input bg-background px-2.5 text-foreground"
+        className="control"
         value={theme}
         onChange={(event) => {
           const preference = event.currentTarget.value
-          if (isThemePreference(preference)) {
-            setPreference(preference)
-            saveThemePreference(preference)
-          }
+          if (isThemePreference(preference)) setThemePreference(preference)
         }}
       >
-        {(timeZone || theme === 'automatic') && <option value="automatic">Automatic</option>}
-        <option value="system">System</option>
+        {(timeZone || theme === 'automatic') && <option value="automatic">Automatic (day / night)</option>}
+        <option value="system">Match this device</option>
         <option value="light">Light</option>
         <option value="dark">Dark</option>
       </select>

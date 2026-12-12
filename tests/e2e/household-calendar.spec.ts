@@ -57,10 +57,10 @@ test('resumes setup, edits the calendar, and restores the default profile after 
   await expect(family.getByText('Sam', { exact: true })).toBeVisible()
   await expect(family.getByText('Baby', { exact: true })).toHaveCount(0)
   await expect(page.getByRole('region', { name: 'Weekly calendar' }).locator('[aria-current="date"]')).toHaveCount(1)
-  await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('automatic')
   await expect(page.locator('html')).not.toHaveClass('dark')
 
-  await page.getByRole('link', { name: 'Settings' }).click()
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('automatic')
   await page.getByRole('combobox', { name: 'Default profile', exact: true }).selectOption({ label: 'Sam' })
   await page.getByLabel('Profile after five minutes idle').selectOption('return_to_default')
   await page.getByRole('button', { name: 'Save device settings' }).click()

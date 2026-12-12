@@ -22,3 +22,16 @@ export function saveThemePreference(preference: ThemePreference) {
     // The current page can still honor the preference.
   }
 }
+
+// Lets the shell (which applies the theme) and the Settings control share one preference.
+const listeners = new Set<() => void>()
+
+export function subscribeThemePreference(listener: () => void) {
+  listeners.add(listener)
+  return () => { listeners.delete(listener) }
+}
+
+export function setThemePreference(preference: ThemePreference) {
+  saveThemePreference(preference)
+  for (const listener of listeners) listener()
+}
