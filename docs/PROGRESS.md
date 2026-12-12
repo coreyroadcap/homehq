@@ -37,6 +37,8 @@ Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was 
 
 - Feature questionnaire (2026-12-12, requested by the owner): `/questionnaire` lets each adult mark planned features Want it / Maybe / Don't need with notes, saved per Access email in `feature_votes`, and compares both sets of answers. It is a planning aid, not a household feature; question ids live in `shared/questionnaire.ts`.
 
+- House projects tracker (2026-12-12, requested by the owner): `/projects` with `house_projects` and `house_project_dependencies` (migration 0004, which also seeds the owners' starter list into the existing household). Separate from Phase 4 maintenance; no costs.
+
 ## Verification and test results
 
 - (Supabase era, before 2026-12-11) Both Phase 2 migrations applied to the local HomeHQ database. All migrations replayed on a separate disposable database with its API, PostgreSQL, and Studio bound to loopback.

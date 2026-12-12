@@ -12,6 +12,7 @@ Cloudflare Worker serving the app and an `/api` JSON API, Cloudflare D1 (SQLite)
 1. **Foundation**: repository, frontend stack, migrations, lint/typecheck/test scripts, app shell, time-zone helpers, error handling.
 2. **Household and calendar**: resumable setup wizard, member capabilities, profile switching, device settings, dashboard, monthly/weekly calendar, recurrence with DST handling, optional event reminders.
 - **Outside the original phases**: move to Cloudflare with Access sign-in (the sign-in part of the old Phase 7), live Open-Meteo weather with a 7-day page, phone layout with a bottom tab bar, and the feature questionnaire.
+- **House projects tracker** (2026-12-12, requested by the owner, outside the numbered phases): `/projects` lists bigger one-off jobs on the house (remodels, repairs, upgrades) shared by both adults, with priority (Must do / Optional / Pie in the sky), status (Not started / Scheduled / In progress / On hold / Done), a target date or season, notes, and "do this after" ordering between projects (loops refused; unfinished prerequisites shown as "Waiting on"). Views: by priority and a season timeline. Seeded with the owners' starter list. It belongs with Phase 4's house area but is separate from routine maintenance: no assets, schedules or service history. No cost tracking (money is out).
 
 ## 2a. Quick changes from the questionnaire (small, do first)
 - Remove the automatic day/night theme (neither adult wants it). Keep manual System / Light / Dark; existing "automatic" preferences fall back to System.
