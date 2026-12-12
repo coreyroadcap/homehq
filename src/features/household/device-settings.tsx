@@ -41,6 +41,7 @@ function DeviceSettingsForm({ householdId, device, members }: { householdId: str
         </select>
       </label>
       <label className="field">Profile after five minutes idle
+        <span className="text-sm font-normal text-muted-foreground">Only for profiles set to return home when idle (see Members).</span>
         <select className="control" value={behavior} onChange={(event) => setBehavior(event.target.value)}>
           <option value="remember_last">Keep the active profile</option>
           <option value="return_to_default">Return to the default profile</option>

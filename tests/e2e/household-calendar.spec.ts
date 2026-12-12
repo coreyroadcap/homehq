@@ -60,7 +60,7 @@ test('resumes setup, edits the calendar, and restores the default profile after 
   await expect(page.locator('html')).not.toHaveClass('dark')
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('automatic')
+  await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('system')
   await page.getByRole('combobox', { name: 'Default profile', exact: true }).selectOption({ label: 'Sam' })
   await page.getByLabel('Profile after five minutes idle').selectOption('return_to_default')
   await page.getByRole('button', { name: 'Save device settings' }).click()
@@ -73,9 +73,19 @@ test('resumes setup, edits the calendar, and restores the default profile after 
   await page.clock.fastForward(5 * 60_000 + 1)
   await expect(page).toHaveURL('/')
   await expect(profile.locator('option:checked')).toHaveText('Sam')
-  await page.clock.setSystemTime(new Date('2026-03-06T02:00:00Z'))
-  await page.clock.fastForward(15_001)
-  await expect(page.locator('html')).toHaveClass('dark')
+  await expect(page.locator('html')).not.toHaveClass('dark')
+
+  // A profile that turns off idle return stays where it is.
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  const morgan = page.locator('fieldset').filter({ has: page.locator('input[value="Morgan"]') })
+  await morgan.getByLabel('Return home after five minutes idle').uncheck()
+  await page.getByRole('button', { name: 'Save members' }).click()
+  await expect(page.getByRole('button', { name: 'Save members' })).toBeEnabled()
+  await profile.selectOption({ label: 'Morgan' })
+  await expect(profile.locator('option:checked')).toHaveText('Morgan')
+  await page.clock.fastForward(5 * 60_000 + 1)
+  await expect(page).toHaveURL('/settings')
+  await expect(profile.locator('option:checked')).toHaveText('Morgan')
 
   const mobile = await browser.newContext({ ...devices['Pixel 7'], baseURL, locale: 'en-US' })
   try {

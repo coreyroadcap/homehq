@@ -20,6 +20,7 @@ export interface Member {
   display_color: string
   show_on_dashboard: boolean
   allow_profile_switch: boolean
+  return_home_when_idle: boolean
   enable_availability: boolean
   enable_checkins: boolean
   enable_emotions: boolean

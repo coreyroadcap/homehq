@@ -13,7 +13,6 @@ import { ThemeControl } from '@/app/theme/theme-control'
 const stepNames = ['Household', 'Members', 'Family schedule', 'Review']
 
 export function SetupPage() {
-  const household = useHousehold()
   return (
     <div className="space-y-8">
       <SetupContent />
@@ -24,7 +23,7 @@ export function SetupPage() {
       </section>
       <section className="panel max-w-3xl space-y-4">
         <h2 className="text-xl font-semibold">Display and sign-in</h2>
-        <ThemeControl timeZone={household.data?.time_zone} />
+        <ThemeControl />
         <a className="secondary" href="/cdn-cgi/access/logout">Sign out</a>
       </section>
     </div>

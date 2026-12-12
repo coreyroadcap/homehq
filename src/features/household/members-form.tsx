@@ -8,7 +8,7 @@ import { membersKey, useMembers, type MemberDraft } from './household'
 function newMember(sortOrder: number): MemberDraft {
   return {
     id: crypto.randomUUID(), display_name: '', member_type: 'adult', display_color: '#14654c',
-    show_on_dashboard: true, allow_profile_switch: true, active: true, sort_order: sortOrder,
+    show_on_dashboard: true, allow_profile_switch: true, return_home_when_idle: true, active: true, sort_order: sortOrder,
     enable_availability: false, enable_checkins: false, enable_emotions: false, enable_stickers: false,
     enable_rocking_chair: false, rocking_chair_minutes: null,
   }
@@ -84,6 +84,8 @@ function MemberEditor({ householdId, members, onSaved }: {
                 onChange={(event) => change(member.id, { show_on_dashboard: event.target.checked })} /> Show on dashboard</label>
               <label className="check"><input type="checkbox" checked={member.allow_profile_switch}
                 onChange={(event) => change(member.id, { allow_profile_switch: event.target.checked })} /> Allow profile switching</label>
+              {member.allow_profile_switch && <label className="check"><input type="checkbox" checked={member.return_home_when_idle}
+                onChange={(event) => change(member.id, { return_home_when_idle: event.target.checked })} /> Return home after five minutes idle</label>}
             </div>
             <details>
               <summary className="cursor-pointer text-sm font-medium">Capabilities</summary>
