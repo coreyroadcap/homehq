@@ -2,43 +2,44 @@
 
 ## Current implementation phase
 
-Phase 2 — Household and calendar is implemented and verified locally.
+Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was rewritten on 2026-12-12 from the feature questionnaire (docs/IMPLEMENTATION.md v2.0). Next: 2a quick changes, then Phase 3 Tasks and weekly planning.
 
 ## Completed work
 
+- 2026-12-12: Both adults answered the feature questionnaire. The implementation plan and requirements were updated from the answers (owner's answer used on the two differences: service history and meter logs stay in).
+- 2026-12-12: Added the feature questionnaire at `/questionnaire` (PR 5).
 - 2026-12-12: Reworked the phone layout. Phones get a bottom tab bar (Home, Calendar, Weather, Settings) and a slim sticky top bar with the profile picker; wider screens keep the links in the header. Theme and Sign out moved to a "Display and sign-in" panel in Settings. The page respects iPhone safe areas (`viewport-fit=cover`). On phones the calendar is a day-by-day list for the month that starts at today (earlier days on request) instead of the seven-column grid, and the dashboard's This week list hides empty days other than today. The Phase 2 Chromium scenario passed again against a local D1 database.
 - 2026-12-12: Replaced the sample weather with a live Open-Meteo forecast (free, no API key). The home location is chosen once in Settings by town or ZIP code and stored rounded to about 1 km (`migrations/0002_weather.sql`). The Worker (`worker/weather.ts`) fetches at most once per 30 minutes per household and keeps the last forecast in D1, showing it marked out of date if the provider is down. The dashboard leads with today's weather (current conditions, high/low, rain chance, wind, the next 24 hours as four 6-hour blocks with temperature, feels-like and rain chance for deciding what to wear, and the next three days); the new Weather page adds a 24-hour strip and a detailed card for each of the next seven days (morning/afternoon/evening, precipitation amounts, feels-like, wind and gusts, UV, sunrise and sunset).
 - 2026-12-11: Moved from Supabase to Cloudflare at the owner's request. The app is served by a Cloudflare Worker with a D1 database (`migrations/0001_household_calendar.sql`) and a JSON API in `worker/`. Cloudflare Access protects the site and the Worker re-verifies the Access token (fails closed if unconfigured). The PostgreSQL functions were ported to `worker/store.ts`, with each write applied as one atomic D1 batch. The pgTAP checks were ported to `worker/store.test.ts`, which runs the real migration on in-memory SQLite. Weeks now start on Sunday.
 
-- Phase 1 is recorded in local commit `1838bd1`. The frontend, local Supabase stack, migration workflow, generated database types, and test commands are in use.
+- Phase 1 is recorded in local commit `1838bd1` (built on Supabase, later replaced by D1).
 - Added a resumable household wizard, member capabilities, profile switching, and per-browser device preferences. A member can be hidden from the dashboard and profile switcher while remaining available for calendar associations.
 - Added a monthly calendar and Sunday–Saturday dashboard calendar with event text, today and tomorrow views, and a household-local clock. Event creation supports timed and all-day ranges, optional members, location and notes, colors, and opt-in reminder offsets.
 - Added daily, weekly, monthly-by-date, and yearly recurrence. Event editing and deletion can target one occurrence, future occurrences, or the whole series.
 - Added family cards, automatic day/night theme, five-minute idle return, and an hourly weather card backed by a labeled sample adapter.
-- Added database migrations and rollback-only pgTAP fixtures, calendar unit tests, and a browser scenario backed by a disposable local Supabase project. Updated local startup and manual testing steps in the README.
+- Added database migrations and rollback-only pgTAP fixtures, calendar unit tests, and a browser scenario backed by a disposable local database (Supabase at the time; now `wrangler dev` with local D1). Updated local startup and manual testing steps in the README.
 
 ## Outstanding work
 
-- Property and equipment setup belongs with those modules in Phase 4. Background reminder delivery, authentication, and offline reads remain assigned to deployment readiness.
+- See docs/IMPLEMENTATION.md for the remaining phases. Property and equipment setup belongs with Phase 4. Background reminder delivery and backups belong with Phase 5; offline reads moved to the Later list. Sign-in is done.
 
 ## Technical decisions
 
-- Use Supabase transactions for setup creation, member upserts, device saves, event writes, recurrence splits, and linked member and reminder updates. Browser requests use only the local publishable key. Phase 2 grants are for the loopback-only development install.
+- (Superseded by D1: each write is one atomic D1 batch in `worker/store.ts`.) Originally used Supabase transactions for setup creation, member upserts, device saves, event writes, recurrence splits, and linked member and reminder updates. Browser requests use only the local publishable key. Phase 2 grants are for the loopback-only development install.
 - Store timed events as instants alongside their wall-clock anchors and IANA time zone. Store all-day ranges with exclusive end dates. Generate RRULE occurrences inside the visible date range, then convert timed occurrences to instants.
-- For a spring clock gap, move the occurrence forward by the gap. Use the later instant for repeated autumn wall times, matching PostgreSQL. Keep separately edited occurrences as standalone events if a series timing change invalidates their original anchors.
-- Automatic theme uses light from 07:00 through 18:59 in the household time zone. System, Light, and Dark remain manual choices. Five minutes of inactivity returns home and applies the device's profile preference.
+- For a spring clock gap, move the occurrence forward by the gap. Use the later instant for repeated autumn wall times, matching the original PostgreSQL behavior. Keep separately edited occurrences as standalone events if a series timing change invalidates their original anchors.
+- Automatic theme uses light from 07:00 through 18:59 in the household time zone (to be removed in 2a; System, Light, and Dark stay). Five minutes of inactivity returns home and applies the device's profile preference.
 - Reminder offsets are opt-in and appear on the open dashboard when due. The app rejects offline mutations instead of queuing them.
 
 ## Deviations from approved documentation
 
 - Per Phase 2 approval, property, vehicles, equipment, and maintenance review are deferred to the corresponding later modules.
-- Supabase CLI v3 uses `supabase/config.jsonc`. HomeHQ's npm database commands pass explicit loopback host addresses to Docker for published ports.
 
 - Feature questionnaire (2026-12-12, requested by the owner): `/questionnaire` lets each adult mark planned features Want it / Maybe / Don't need with notes, saved per Access email in `feature_votes`, and compares both sets of answers. It is a planning aid, not a household feature; question ids live in `shared/questionnaire.ts`.
 
 ## Verification and test results
 
-- Both Phase 2 migrations applied to the local HomeHQ database. All migrations replayed on a separate disposable database with its API, PostgreSQL, and Studio bound to loopback.
+- (Supabase era, before 2026-12-11) Both Phase 2 migrations applied to the local HomeHQ database. All migrations replayed on a separate disposable database with its API, PostgreSQL, and Studio bound to loopback.
 - Lint, strict type checking, Vitest, and the production build passed. The 28 Vitest cases include daylight saving transitions, all-day ranges, recurrence exceptions, and calendar boundaries.
 - All 27 rollback-only PostgreSQL checks passed, covering household idempotency, hidden-member associations, same-household constraints, recurrence splits and cancellations, and opt-in reminders.
 - Foundation browser regression in desktop and phone Chromium passed seven checks. The desktop keyboard shortcut check was skipped in the touch profile.
@@ -46,7 +47,7 @@ Phase 2 — Household and calendar is implemented and verified locally.
 
 ## Known issues and blockers
 
-- Deployed at homehq.coreyroadcap.workers.dev behind Cloudflare Access (one-time PIN). Workers Builds deploys pushes to `main`. `/api/access-check` explains a refused sign-in without returning household data. The browser scenario has not been re-run since the move to Cloudflare.
+- Deployed at homehq.coreyroadcap.workers.dev behind Cloudflare Access (one-time PIN). GitHub Actions deploys every push to `main`. `/api/access-check` explains a refused sign-in without returning household data. The browser scenario has not been re-run since the move to Cloudflare.
 - There are no live updates. Every screen refetches household data once a minute, so a change on one phone can take up to a minute to show on the display.
 
 - Device-level reminder delivery is intentionally pending. No physical phone or display has been tested.

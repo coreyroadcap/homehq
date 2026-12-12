@@ -1,5 +1,13 @@
 # HomeHQ — Requirements baseline
-Version 1.0 | 2026-12-02 | Planning baseline
+Version 1.1 | 2026-12-12 | Planning baseline with scope decisions
+
+## Scope decisions (2026-12-12)
+Both adults answered the feature questionnaire; the owner's answer was used where they differed. These override the sections below.
+- **Remove:** automatic day/night theme (keep manual System / Light / Dark); time estimates, total duration and actual-duration prompts; task suggestions and conflict flags; adult availability/status cards; the Rocking Chair timer.
+- **Change:** five-minute idle return becomes a per-profile option. Planning is weekly first; a day view only picks and orders tasks. Daily planned classification is dropped; only weekly planned/unplanned is tracked. Service history keeps who and photos optional.
+- **Later (maybe):** task templates, offline viewing, stickers, "Ya aight?" check-ins, shared shopping list, meal planning, household notes, recurring chores (recycling every other week is handled with a recurring calendar event for now).
+- **Still excluded:** external calendar sync, finances/bills, plus the exclusions listed at the end.
+- **Kept as planned:** calendar, recurring events, weather, profiles, quick capture, backlog, owner, weekly commitments, subtasks (complete separately), unfinished decisions, edit/undo, all maintenance features, kids' feelings, the weekly meeting, displays, notifications, live updates and backups.
 
 ## Purpose
 Reduce missed family events and repeated conversations, improve execution of planned work, and make property maintenance easier to remember, prepare for and record. HomeHQ supports the household rather than dictating its behavior. Retrospective entry must be possible.
@@ -8,7 +16,7 @@ Reduce missed family events and repeated conversations, improve execution of pla
 - Two adults, three children; newborn is a household member without an active dashboard profile initially.
 - Progressive, resumable setup wizard: household/time zone, members and capabilities, property systems, vehicles/equipment, suggested maintenance review, family schedule, review. Skipping and resuming must not duplicate records.
 - Initial property: owned single-family home, HVAC/heat pump, water heater, garage, private well, septic, water softener, detached building, fireplace, water filtration. Review overlapping systems before seeding. Three vehicles; riding/zero-turn mower, push mower, leaf blower, ATV/UTV.
-- Separate switchable profiles, shared information and functionality; no authentication during private local development. Per-device active profile preference, including remembering last profile or returning to default on inactivity. Authentication required before remote family deployment.
+- Separate switchable profiles, shared information and functionality; sign-in through Cloudflare Access for the two adults (live since 2026-12-11). Per-device active profile preference, including remembering last profile or returning to default on inactivity. Authentication required before remote family deployment.
 
 ## Dashboard and calendar
 - Same functionality on kitchen display, office display and phones; responsive layouts. Show active profile, clock, hourly temperature and rain forecast, today/tomorrow events, permanent Sunday–Saturday weekly calendar with current day highlighted, full daily task plan, family cards and important reminders/overdue work.
