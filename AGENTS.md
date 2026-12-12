@@ -112,6 +112,6 @@ After implementation:
 
 ## Current Phase
 
-Phase 2 - Household and calendar
+Phases 1-2 done. Next: 2a quick changes, then Phase 3 - Tasks and weekly planning (docs/IMPLEMENTATION.md v2.0).
 
 Do not begin subsequent phases without approval.

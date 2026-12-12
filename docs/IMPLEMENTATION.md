@@ -1,43 +1,60 @@
 # HomeHQ — Implementation plan
-Version 1.0 | 2026-12-02 | No implementation started
+Version 2.0 | 2026-12-12 | Phases 1–2 done and live
 
-Build vertical slices, not all tables up front. Each phase includes migrations, tests, responsive UI and documentation updates. Use synthetic fixtures before real household data. No delivery dates estimated.
+Version 2.0 replaces the original seven-phase plan (1.0, 2026-12-02). Scope comes from the feature questionnaire both adults answered on 2026-12-12 (`/questionnaire`). Where their answers differed, the owner's answer was used. The scope decisions are listed in docs/REQUIREMENTS.md under "Scope decisions (2026-12-12)" and override the older requirement text.
 
-## 1. Foundation
-- Initialize private repository, approved frontend stack, local database (now Cloudflare D1 via Wrangler; Supabase and Docker until 2026-12-11), migrations, lint/typecheck/test scripts, application shell and shared components.
-- Establish household ownership conventions, time-zone helpers, transactional service pattern and error handling.
-Acceptance: clean checkout starts locally; migration reset works; tests run; no public unauthenticated access or privileged browser keys.
+Build vertical slices, not all tables up front. Each phase includes D1 migrations, tests, phone-first responsive UI and documentation updates. Use synthetic fixtures before real household data. No delivery dates estimated.
 
-## 2. Household and calendar
-- Progressive wizard and member capabilities, profile switching, device settings, dashboard, weather adapter, monthly/weekly calendar, recurrence and optional reminders.
-Acceptance: resume setup without duplicates; newborn excluded from active cards but associable with events; same calendar on responsive layouts; recurrence survives DST; all-day events do not shift; idle return and theme work; no default reminders.
+## Stack as built
+Cloudflare Worker serving the app and an `/api` JSON API, Cloudflare D1 (SQLite) for data, Cloudflare Access (one-time PIN, two adults' emails) for sign-in, and GitHub Actions deploying every push to `main` (migrations, then the Worker). Supabase, PostgreSQL and Docker were dropped on 2026-12-11. Weeks run Sunday to Saturday.
 
-## 3. Tasks and planning
-- Quick capture, backlog, optional owner, daily order/estimates, weekly commitments, manual subtasks/templates, completion dialog, unfinished decisions, assisted recommendations, edit/undo.
-Acceptance: either adult completes shared work; estimates and actuals preserved; rescheduling retains history; no automatic carry-forward; independent daily/weekly classifications tested; no double-counted subtasks. Finalize weekly cutoff and rollup semantics first.
+## Done
+1. **Foundation**: repository, frontend stack, migrations, lint/typecheck/test scripts, app shell, time-zone helpers, error handling.
+2. **Household and calendar**: resumable setup wizard, member capabilities, profile switching, device settings, dashboard, monthly/weekly calendar, recurrence with DST handling, optional event reminders.
+- **Outside the original phases**: move to Cloudflare with Access sign-in (the sign-in part of the old Phase 7), live Open-Meteo weather with a 7-day page, phone layout with a bottom tab bar, and the feature questionnaire.
 
-## 4. Assets and maintenance
-- Assets, categories/locations, independent attachments, meter readings and usage logs, service schedules/thresholds, baseline setup, readiness and service history, generated tasks and undo.
-Acceptance: combined thresholds trigger on earliest condition; unknown baseline does not generate due task; repeated evaluation creates no duplicates; completion is atomic; readiness resets; fixed/actual cadence tested; historical edits and reversals preserve consistency. Verify exact part specifications manually.
+## 2a. Quick changes from the questionnaire (small, do first)
+- Remove the automatic day/night theme (neither adult wants it). Keep manual System / Light / Dark; existing "automatic" preferences fall back to System.
+- Make "return home after five minutes idle" a per-profile setting instead of always on (owner note).
+- Suggest a recurring all-day calendar event for recycling week (every 2 weeks), which covers the one chore the owner wants tracked without a chores module.
+Acceptance: theme no longer switches by clock; idle return follows the active profile's setting, off for profiles that turn it off; existing data is preserved.
 
-## 5. Family coordination
-- Availability and expiration, check-in request/response, emotions, stickers, Rocking Chair live and retrospective flows.
-Acceptance: no child availability requirement; overnight emotion reset; check-in does not become messaging; timer zero alerts without closing; parent ends session; retrospective entry needs no exact duration. Confirm response labels and expiration defaults before release.
+## 3. Tasks and weekly planning (next)
+- Quick capture, backlog, optional single owner (either adult can complete), weekly commitments with an optional day, manual subtasks, an explicit decision for unfinished commitments (no automatic carry-forward), edit and undo.
+- Planning is **weekly first**. A simple day view lets you pick tasks for a day and drag them into order. **No time estimates, no actual-duration prompt, no total-time display, no suggestions or conflict warnings.**
+- Subtasks complete separately from their parent; a parent is not auto-completed and work is not double-counted.
+- Later (not in this phase): reusable task templates.
+Acceptance: either adult completes shared work; completion records who and when; unfinished commitments need a decision and keep their history; rescheduling keeps history; subtasks and parents counted once. Decide the weekly planned/unplanned cutoff first (see open decisions).
 
-## 6. Weekly meeting
-- Guided Sunday review, event outlook, maintenance exceptions, planned/unplanned statistics and next-week commitments.
-Acceptance: normal meeting completes within five minutes; empty sections skipped; next-week confirmation does not overwrite current week; Monday transition correct; adherence denominator distinct from completed-work composition.
+## 4. House, vehicles and maintenance
+- Assets (house systems, vehicles, equipment) with optional category, location, model, serial, photos and specs; service schedules by date, usage or season with combined thresholds (whichever first); meter readings and usage logs (including mower/blower hours without a meter); baseline setup for unknown history; heads-up when service approaches and one backlog task when due; parts per job with On hand / Need to buy / Not sure; service history.
+- Service history: date and notes required; who did it and photos optional (the other adult doesn't need them).
+Acceptance: combined thresholds trigger on the earliest condition; unknown baseline generates no due task; repeated evaluation creates no duplicates; completion is atomic; readiness resets to Not sure after service; fixed and actual-based cadence tested; edits and reversals keep later records consistent. Verify part specifications manually.
 
-## 7. Deployment readiness
-- Authentication and identity mapping (Cloudflare Access), household access checks in the Worker and storage policies, secure device enrollment, hosted scheduled jobs, realtime, offline read cache, notifications, backup/restore and migration rehearsal.
-Acceptance: unauthorized household access denied; no anonymous public data; reconnect refreshes cache; offline edits disabled; stale data labeled; iPhone and display notification behavior verified; database and object restore tested; hosting costs reviewed before launch.
+## 5. Displays, alerts and reliability
+- Kitchen and office displays that stay signed in safely (Access service tokens or a device enrollment flow), live updates across phones and displays (replacing the one-minute refetch), phone notifications (event reminders you set, the weekly meeting reminder, important overdue maintenance; ordinary tasks never notify), scheduled jobs for due-service checks, and automated D1 backups with a tested restore.
+- Later (not in this phase): offline viewing.
+Acceptance: unauthorized access denied; a change on one device appears on the others within seconds; iPhone and display notification behavior verified; restore from backup tested; Cloudflare costs reviewed.
+
+## 6. Kids' feelings
+- Children pick a feeling emoji on their dashboard card; it clears overnight in the household time zone. Current status only, no history or analytics.
+- Later (not in this phase): stickers for kids and the "Ya aight?" check-ins between adults.
+Acceptance: emoji resets overnight; no child availability; hidden members (the newborn) get no card.
+
+## 7. Weekly meeting
+- Guided five-minute review: last week's planned vs unplanned work and commitments kept (counts, not time), upcoming events, maintenance coming due, and confirming next week's commitments. Lower priority because the household already runs this meeting in another app.
+Acceptance: normal meeting under five minutes; empty sections skipped; confirming next week does not overwrite the current week; the Sunday week transition is correct; adherence is reported separately from planned/unplanned composition.
+
+## Later list (wanted as "maybe", not scheduled)
+Task templates, offline viewing, stickers, check-ins, a shared shopping list, meal planning (the other adult offered to share their list and meal plans), household notes, and recurring chores beyond recycling.
+
+## Out
+Automatic day/night theme, time estimates and actual-duration tracking, task suggestions, adult status/availability cards, the Rocking Chair timer, external calendar sync, and bills/money. Also still excluded from the original plan: messaging, full inventory, OCR, homeschool module and automated daily planning.
 
 ## Open implementation decisions
-- Exact DDL, indexes, enum/check values and relationship constraints.
-- Weekly planning cutoff, parent/subtask rollup, meter reconciliation and historical correction edge cases.
-- Recurrence exceptions/reminder semantics, weather provider, check-in expiration and notification sounds/device policies.
-- Authentication and shared-display security, offline cache retention, background scheduler and hosting limits.
-- Local computer/Docker compatibility and actual deployment cost.
+- Weekly planned/unplanned cutoff, and when the weekly meeting happens given a Sunday–Saturday week (Saturday evening for the coming week, or Sunday for the week just started).
+- Exact DDL, indexes and constraints for each phase; meter reconciliation and historical correction edge cases.
+- Display sign-in method, notification delivery on iPhone (web push needs the app installed to the home screen), live-update mechanism (Durable Objects or polling), backup schedule and retention.
 
 ## Definition of done
-Feature meets agreed requirements and acceptance criteria, tests pass, migration is reproducible, failure states handled, phone and display layouts checked, documentation updated. Any scope change must be explicitly reviewed; do not silently introduce excluded modules.
+Feature meets agreed requirements and acceptance criteria, tests pass, migrations apply cleanly to D1, failure states handled, phone and display layouts checked, documentation updated. Any scope change must be explicitly reviewed; do not silently add items from the Later or Out lists.
