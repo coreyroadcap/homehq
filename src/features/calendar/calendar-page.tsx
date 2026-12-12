@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { cn } from '@/lib/utils'
 import { Temporal } from '@js-temporal/polyfill'
 import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -46,6 +47,11 @@ function HouseholdCalendar({ household }: { household: Household }) {
   const editing = Boolean(editorEventId || params.get('add'))
   const occurrences = events.data ? eventOccurrences(events.data, from, to, household.time_zone) : []
   const phone = usePhoneLayout()
+  const [phoneView, setPhoneView] = useState<PhoneView>(storedPhoneView)
+  function changePhoneView(view: PhoneView) {
+    setPhoneView(view)
+    try { localStorage.setItem(phoneViewKey, view) } catch { /* private mode: the choice lasts for this visit */ }
+  }
   const entriesOn = (day: string) => occurrences.filter(({ firstDay, endDay }) => firstDay <= day && day < endDay)
 
   function goTo(newMonth: string) {
@@ -54,6 +60,9 @@ function HouseholdCalendar({ household }: { household: Household }) {
   function stepMonth(increment: number) {
     goTo(Temporal.PlainYearMonth.from(month).add({ months: increment }).toString())
   }
+  function selectDay(day: string) {
+    setParams({ month: day.slice(0, 7), date: day }, { replace: true })
+  }
   function addEvent(day: string) {
     setParams({ month, date: day, add: '1' })
   }
@@ -61,7 +70,9 @@ function HouseholdCalendar({ household }: { household: Household }) {
   return (
     <section className="space-y-4 sm:space-y-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
-        <h1 className="text-2xl font-semibold tracking-tight sm:text-3xl">Calendar</h1>
+        {/* On phones the tab bar already says Calendar, so the view switch takes the title's place. */}
+        <h1 className={phone ? 'sr-only' : 'text-2xl font-semibold tracking-tight sm:text-3xl'}>Calendar</h1>
+        {phone && <PhoneViewToggle view={phoneView} onChange={changePhoneView} />}
         <div className="flex flex-wrap gap-2">
           {household.setup_step === 2 && <Link className="secondary" to="/settings">Resume setup</Link>}
           <Button onClick={() => addEvent(month === today.slice(0, 7) ? today : `${month}-01`)}>Add event</Button>
@@ -80,7 +91,10 @@ function HouseholdCalendar({ household }: { household: Household }) {
         </div>
       </div>
       {events.isPending ? <Loading>Loading events…</Loading> : events.error
-        ? <ErrorMessage message="Calendar events could not be loaded." retry={() => void events.refetch()} /> : phone ? (
+        ? <ErrorMessage message="Calendar events could not be loaded." retry={() => void events.refetch()} /> : phone && phoneView === 'month' ? (
+          <PhoneMonthGrid days={days} month={month} today={today} selected={selected}
+            entriesOn={entriesOn} selectDay={selectDay} addEvent={addEvent} household={household} members={members.data ?? []} />
+        ) : phone ? (
           <MonthAgenda key={month} days={days.filter((day) => day.startsWith(month))} today={today} entriesOn={entriesOn}
             addEvent={addEvent} household={household} members={members.data ?? []} />
         ) : (
@@ -119,7 +133,7 @@ function HouseholdCalendar({ household }: { household: Household }) {
       {editing && events.data && members.data && (!editorEventId || editorEvent) && <EventEditor
         key={`${editorEventId ?? 'new'}-${editorOccurrence ?? selected}`} household={household}
         members={members.data} events={events.data} event={editorEvent} original={editorOccurrence}
-        day={selected ?? today} close={() => goTo(month)} />}
+        day={selected ?? today} close={() => (phone && selected ? selectDay(selected) : goTo(month))} />}
       {editing && events.data && editorEventId && !editorEvent && <ErrorMessage message="This event is no longer available." retry={() => goTo(month)} />}
       {editing && members.error && <ErrorMessage message="Event members could not be loaded." retry={() => void members.refetch()} />}
     </section>
@@ -160,6 +174,87 @@ function MonthAgenda({ days, today, entriesOn, addEvent, household, members }: {
           )
         })}
       </ol>
+    </div>
+  )
+}
+
+type PhoneView = 'month' | 'list'
+const phoneViewKey = 'homehq-calendar-phone-view'
+function storedPhoneView(): PhoneView {
+  try { return localStorage.getItem(phoneViewKey) === 'list' ? 'list' : 'month' } catch { return 'month' }
+}
+
+function PhoneViewToggle({ view, onChange }: { view: PhoneView; onChange: (view: PhoneView) => void }) {
+  return (
+    <div role="group" aria-label="Calendar view" className="grid w-36 grid-cols-2 rounded-lg bg-muted p-1 text-sm font-medium">
+      {(['month', 'list'] as const).map((option) => (
+        <button key={option} type="button" aria-pressed={view === option} onClick={() => onChange(option)}
+          className={cn('min-h-9 rounded-md', view === option ? 'bg-background shadow-sm' : 'text-muted-foreground')}>
+          {option === 'month' ? 'Month' : 'List'}
+        </button>
+      ))}
+    </div>
+  )
+}
+
+/**
+ * Phone layout: a compact month grid with a colored dot per event (up to three), and the picked day's events below.
+ * Tapping a day picks it; the add button under the grid adds to that day.
+ */
+function PhoneMonthGrid({ days, month, today, selected, entriesOn, selectDay, addEvent, household, members }: {
+  days: string[]; month: string; today: string; selected: string | null; entriesOn: (day: string) => Occurrence[]
+  selectDay: (day: string) => void; addEvent: (day: string) => void; household: Household; members: Member[]
+}) {
+  const picked = selected && days.includes(selected) ? selected : today.startsWith(month) ? today : `${month}-01`
+  const entries = entriesOn(picked)
+  return (
+    <div className="space-y-4">
+      <div role="grid" aria-label="Monthly calendar" className="rounded-lg border border-border p-1">
+        <div role="row" className="grid grid-cols-7">
+          {weekdayLabels.map((label) => (
+            <div role="columnheader" key={label} className="py-1 text-center text-xs font-medium text-muted-foreground">{label.slice(0, 1)}<span className="sr-only">{label.slice(1)}</span></div>
+          ))}
+        </div>
+        {Array.from({ length: days.length / 7 }, (_, week) => (
+          <div role="row" key={days[week * 7]} className="grid grid-cols-7">
+            {days.slice(week * 7, week * 7 + 7).map((day) => {
+              const dayEntries = entriesOn(day)
+              const inMonth = day.startsWith(month)
+              const isPicked = day === picked
+              const isToday = day === today
+              return (
+                <div role="gridcell" key={day} aria-selected={isPicked}>
+                  <button type="button" onClick={() => selectDay(day)} aria-current={isToday ? 'date' : undefined}
+                    aria-label={`${dateLabel(day)}${dayEntries.length ? `, ${dayEntries.length} ${dayEntries.length === 1 ? 'event' : 'events'}` : ''}`}
+                    className={cn('flex h-11 w-full flex-col items-center justify-start gap-0.5 rounded-md pt-1',
+                      isPicked ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', !inMonth && !isPicked && 'text-muted-foreground/60')}>
+                    <span className={cn('grid size-6 place-items-center rounded-full text-sm tabular-nums',
+                      isToday && !isPicked && 'font-bold text-primary ring-2 ring-primary', isToday && 'font-bold')}>{Number(day.slice(8))}</span>
+                    <span className="flex h-1.5 items-center gap-0.5" aria-hidden="true">
+                      {dayEntries.slice(0, 3).map((occurrence) => (
+                        <span key={occurrenceIdentity(occurrence)} className={cn('size-1.5 rounded-full', isPicked && 'ring-1 ring-primary-foreground')}
+                          style={{ backgroundColor: occurrence.event.color ?? household.event_color }} />
+                      ))}
+                      {dayEntries.length > 3 && <span className="text-[0.5625rem] leading-none font-semibold">+</span>}
+                    </span>
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+        ))}
+      </div>
+      <section className="space-y-2" aria-labelledby="picked-day" aria-live="polite">
+        <div className="flex items-center justify-between gap-3">
+          <h3 id="picked-day" className="font-semibold">
+            {picked === today ? 'Today · ' : ''}{dateLabel(picked, { weekday: 'long', month: 'short', day: 'numeric' })}
+          </h3>
+          <button type="button" className="secondary" onClick={() => addEvent(picked)}>Add</button>
+        </div>
+        {entries.length ? entries.map((occurrence) => (
+          <CalendarEventLink key={occurrenceIdentity(occurrence)} occurrence={occurrence} day={picked} household={household} members={members} />
+        )) : <p className="rounded border border-dashed border-border px-2 py-3 text-sm text-muted-foreground">Nothing scheduled.</p>}
+      </section>
     </div>
   )
 }

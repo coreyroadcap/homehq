@@ -193,7 +193,7 @@ export function WeatherForecast({ householdId, timeZone, localNow }: { household
       <WithForecast householdId={householdId}>{(forecast) => {
         const todayForecast = today(forecast, date)
         return <>
-          <section className="panel space-y-4" aria-labelledby="weather-now">
+          <section id="today" className="panel scroll-mt-20 space-y-4" aria-labelledby="weather-now">
             <h2 id="weather-now" className="text-lg font-semibold">Today</h2>
             <TodayNow forecast={forecast} date={date} />
             <HourlyStrip forecast={forecast} localNow={localNow} hours={24} />
@@ -205,7 +205,9 @@ export function WeatherForecast({ householdId, timeZone, localNow }: { household
             </dl>}
             <Updated forecast={forecast} timeZone={timeZone} />
           </section>
-          {forecast.days.filter((day) => day.date > date).slice(0, 7).map((day) => <DayCard key={day.date} forecast={forecast} day={day} />)}
+          <div id="week" className="scroll-mt-20 space-y-5">
+            {forecast.days.filter((day) => day.date > date).slice(0, 7).map((day) => <DayCard key={day.date} forecast={forecast} day={day} />)}
+          </div>
           <ScrollToDay />
         </>
       }}</WithForecast>

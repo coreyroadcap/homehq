@@ -18,7 +18,7 @@ export function HeaderClock({ timeZone, className }: { timeZone?: string; classN
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone }).format(now)
   return (
     <div className={className}>
-      <time dateTime={new Date(now).toISOString()} className="block text-lg leading-tight font-semibold tabular-nums">{time}</time>
+      <time dateTime={new Date(now).toISOString()} className="block text-base leading-tight font-semibold tabular-nums min-[380px]:text-lg">{time}</time>
       <span className="block text-xs leading-tight text-muted-foreground">{date}</span>
     </div>
   )

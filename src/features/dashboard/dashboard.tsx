@@ -4,8 +4,9 @@ import { Temporal } from '@js-temporal/polyfill'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { Button } from '@/components/ui/button'
 import { CalendarEventLink } from '@/features/calendar/event-link'
-import { addDays, dateLabel, eventOccurrences, occurrenceIdentity, useCalendarEvents, weekStart, type Occurrence } from '@/features/calendar/calendar'
-import { activeProfile, useDevice, useMembers, type Household } from '@/features/household/household'
+import { addDays, dateLabel, eventOccurrences, occurrenceIdentity, useCalendarEvents, wallInstant, weekStart, type Occurrence } from '@/features/calendar/calendar'
+import { usePhoneLayout } from '@/lib/use-media-query'
+import { activeProfile, useDevice, useMembers, type Household, type Member } from '@/features/household/household'
 import { WeatherToday } from '@/features/weather/weather-view'
 import { TodayTasks } from '@/features/tasks/today-tasks'
 
@@ -16,6 +17,7 @@ export function Dashboard({ household }: { household: Household }) {
     return () => window.clearInterval(timer)
   }, [])
 
+  const phone = usePhoneLayout()
   const members = useMembers(household.id)
   const device = useDevice(household.id)
   const events = useCalendarEvents(household.id)
@@ -23,7 +25,7 @@ export function Dashboard({ household }: { household: Household }) {
   const today = localNow.toPlainDate().toString()
   const tomorrow = addDays(today, 1)
   const firstDay = weekStart(today)
-  const lastDay = addDays(today, 8)
+  const lastDay = addDays(today, phone ? upcomingDays : 8)
   const recentEvents = events.data ? eventOccurrences(events.data, firstDay, lastDay, household.time_zone) : []
   const active = activeProfile(members.data ?? [], device.data)
   const visibleMembers = members.data?.filter(({ active, show_on_dashboard }) => active && show_on_dashboard)
@@ -58,14 +60,19 @@ export function Dashboard({ household }: { household: Household }) {
           <p className="text-sm text-muted-foreground">{dateLabel(today)}</p>
         </div>
       </div>
-      <WeatherToday householdId={household.id} timeZone={household.time_zone}
-        localNow={localNow.toPlainDateTime().toString({ smallestUnit: 'minute' })} />
+      {/* On phones the current weather and forecast live in the header. */}
+      {!phone && <WeatherToday householdId={household.id} timeZone={household.time_zone}
+        localNow={localNow.toPlainDateTime().toString({ smallestUnit: 'minute' })} />}
       {events.isPending ? <Loading>Loading the schedule…</Loading> : events.error
         ? <ErrorMessage message="The schedule could not be loaded." retry={() => void events.refetch()} />
         : <>
           {reminderEvents.length > 0 && <section className="panel space-y-2">
             <h2 className="text-lg font-semibold">Event reminders</h2>{eventList(reminderEvents)}
           </section>}
+          {phone ? <>
+            <UpcomingEvents occurrences={recentEvents} today={today} now={instant} household={household} members={members.data ?? []} />
+            <TodayTasks householdId={household.id} today={today} />
+          </> : <>
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             {[['Today', today], ['Tomorrow', tomorrow]].map(([label, day]) => (
               <section className="panel space-y-2" key={day}>
@@ -92,8 +99,9 @@ export function Dashboard({ household }: { household: Household }) {
               ))}
             </div>
           </section>
+          </>}
         </>}
-      <div>
+      {!phone && <div>
         <section className="panel space-y-3">
           <h2 className="text-lg font-semibold">Family</h2>
           {members.isPending ? <Loading>Loading members…</Loading> : members.error
@@ -103,7 +111,62 @@ export function Dashboard({ household }: { household: Household }) {
                 style={{ borderColor: member.display_color }}>{member.display_name}</li>)}
             </ul> : <p className="text-sm text-muted-foreground">No member cards yet. <Link className="underline" to="/settings">Manage members</Link></p>}
         </section>
-      </div>
+      </div>}
     </div>
+  )
+}
+
+/** How far ahead the phone home screen looks for events. */
+const upcomingDays = 7
+
+/**
+ * Phone home screen: the coming week, today first, then each later day that has something on it.
+ * An event that spans several days is listed once, on the first day shown.
+ */
+function UpcomingEvents({ occurrences, today, now, household, members }: {
+  occurrences: Occurrence[]; today: string; now: Temporal.Instant; household: Household; members: Member[]
+}) {
+  const byDay = new Map<string, Occurrence[]>([[today, []]])
+  for (const occurrence of occurrences) {
+    if (occurrence.endDay <= today) continue
+    const day = occurrence.firstDay < today ? today : occurrence.firstDay
+    byDay.set(day, [...(byDay.get(day) ?? []), occurrence])
+  }
+  const days = [...byDay.keys()].sort()
+  const tomorrow = addDays(today, 1)
+  const finished = (occurrence: Occurrence) => !occurrence.event.all_day
+    && Temporal.Instant.compare(wallInstant(occurrence.end, occurrence.event.time_zone), now) <= 0
+  return (
+    <section className="space-y-3" aria-labelledby="coming-up">
+      <div className="flex items-center justify-between gap-3">
+        <h2 id="coming-up" className="text-xl font-semibold">Coming up</h2>
+        <Link className="secondary" to={`/calendar?month=${today.slice(0, 7)}&date=${today}&add=1`}>Add event</Link>
+      </div>
+      <ol className="space-y-3">
+        {days.map((day) => {
+          const entries = byDay.get(day)!
+          const label = day === today ? 'Today' : day === tomorrow ? 'Tomorrow' : dateLabel(day, { weekday: 'long' })
+          return (
+            <li key={day} className="space-y-1.5" aria-current={day === today ? 'date' : undefined}>
+              <h3 className="flex items-baseline gap-2 text-sm font-semibold">
+                <span className={day === today ? 'text-primary' : ''}>{label}</span>
+                <span className="font-normal text-muted-foreground">{dateLabel(day, { month: 'short', day: 'numeric' })}</span>
+              </h3>
+              {entries.length ? <div className="space-y-1.5">
+                {entries.map((occurrence) => (
+                  <div key={occurrenceIdentity(occurrence)} className={day === today && finished(occurrence) ? 'opacity-60' : undefined}>
+                    <CalendarEventLink occurrence={occurrence} household={household} members={members} day={day} />
+                  </div>
+                ))}
+              </div> : <p className="rounded border border-dashed border-border px-2 py-2 text-sm text-muted-foreground">Nothing scheduled today.</p>}
+            </li>
+          )
+        })}
+      </ol>
+      <p className="text-sm text-muted-foreground">
+        {days.length === 1 ? 'Nothing else this coming week. ' : ''}
+        <Link className="underline" to="/calendar">See the whole month</Link>
+      </p>
+    </section>
   )
 }
