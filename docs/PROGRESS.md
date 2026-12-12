@@ -2,10 +2,11 @@
 
 ## Current implementation phase
 
-Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was rewritten on 2026-12-12 from the feature questionnaire (docs/IMPLEMENTATION.md v2.0). 2a quick changes are done except the recycling suggestion; next is Phase 3 Tasks and weekly planning.
+Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was rewritten on 2026-12-12 from the feature questionnaire (docs/IMPLEMENTATION.md v2.0). 2a quick changes are done except the recycling suggestion. Phase 3 Tasks and weekly planning is built (awaiting review); next is Phase 4 Maintenance.
 
 ## Completed work
 
+- 2026-12-12: Phase 3 Tasks and weekly planning. New Tasks tab (`/tasks`, also in the phone tab bar) with Week and Backlog views and a "Today's tasks" card on the dashboard. Quick capture adds to the backlog, the week being viewed, or a day. Tasks have an optional adult owner, notes and steps (subtasks) that are checked off separately from the task. Each week has an "Any day" list and Sunday–Saturday lists; "Plan day" opens a day view to pick tasks from the week, other days or the backlog and drag them into order (touch, mouse or arrow keys). Completion records who and when. Drop keeps a task and its history (bring it back from the backlog); Delete removes it. Complete, drop, move and pick actions offer Undo. Unfinished tasks from an ended week never move on their own: the current week shows "Unfinished from earlier weeks" with This week / Backlog / Drop for each (and all at once). Schema in `migrations/0006_tasks.sql` (`tasks`, `task_commitments`), logic in `worker/tasks.ts`, tests in `worker/tasks.test.ts`.
 - 2026-12-12: 2a quick changes. Removed the automatic day/night theme; Settings offers Match this device / Light / Dark, and a saved "automatic" choice now means Match this device. Returning home after five minutes idle is now a per-member checkbox under Members ("Return home after five minutes idle", on by default, `migrations/0005_member_idle_return.sql`); when the active profile has it off, idle does nothing, and the device's "Profile after five minutes idle" choice only applies to profiles that return home.
 - 2026-12-12: Both adults answered the feature questionnaire. The implementation plan and requirements were updated from the answers (owner's answer used on the two differences: service history and meter logs stay in).
 - 2026-12-12: Added the feature questionnaire at `/questionnaire` (PR 5).
@@ -26,6 +27,8 @@ Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was 
 
 ## Technical decisions
 
+- Weekly planned/unplanned cutoff (open decision, default chosen 2026-12-12): a task counts as planned for a week if it was committed by the end of that week's Sunday, household time, so planning on Saturday evening or Sunday both count. Anything added Monday onward is "added during the week". The week header reports planned and added work separately; a planned task that leaves the week unfinished still counts in the planned total. Subtasks are never counted.
+- Each week a task is committed to gets a `task_commitments` row that is kept when the task moves on (outcome done / moved / backlog / dropped, with who and when). Moving a task back to a week reuses that week's row. Undoing a move made within the last hour removes the row that move created, so undo leaves no stray history.
 - (Superseded by D1: each write is one atomic D1 batch in `worker/store.ts`.) Originally used Supabase transactions for setup creation, member upserts, device saves, event writes, recurrence splits, and linked member and reminder updates. Browser requests use only the local publishable key. Phase 2 grants are for the loopback-only development install.
 - Store timed events as instants alongside their wall-clock anchors and IANA time zone. Store all-day ranges with exclusive end dates. Generate RRULE occurrences inside the visible date range, then convert timed occurrences to instants.
 - For a spring clock gap, move the occurrence forward by the gap. Use the later instant for repeated autumn wall times, matching the original PostgreSQL behavior. Keep separately edited occurrences as standalone events if a series timing change invalidates their original anchors.
