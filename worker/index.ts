@@ -5,6 +5,7 @@ import {
 } from './store'
 import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
 import { getQuestionnaire, saveFeatureVote } from './questionnaire'
+import { deleteProject, getProjects, readProjectInput, saveProject } from './projects'
 
 interface Env extends AccessEnv {
   DB: D1Database
@@ -67,6 +68,8 @@ const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unk
     householdId: text(a, 'p_household_id'), eventId: text(a, 'p_event_id'), scope: text(a, 'p_scope') as never,
     occurrence: optional(a, 'p_occurrence'),
   }),
+  save_house_project: (db, a, email) => saveProject(db, text(a, 'p_household_id'), readProjectInput(a.p_project), email),
+  delete_house_project: (db, a) => deleteProject(db, text(a, 'p_household_id'), text(a, 'p_project_id')),
   save_feature_vote: (db, a, email) => saveFeatureVote(db, email, {
     questionId: text(a, 'p_question_id'), choice: a.p_choice, comment: a.p_comment,
   }),
@@ -83,6 +86,7 @@ async function handleApi(request: Request, env: Env, url: URL, email: string) {
     if (parts[0] === 'households' && parts[1]) {
       if (parts.length === 3 && parts[2] === 'members') return json(await getMembers(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'events') return json(await getEvents(db, parts[1]))
+      if (parts.length === 3 && parts[2] === 'projects') return json(await getProjects(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'weather') return json(await getWeather(db, parts[1], outbound))
       if (parts.length === 4 && parts[2] === 'devices') return json(await getDevice(db, parts[1], parts[3]))
     }
