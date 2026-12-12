@@ -34,6 +34,8 @@ Phase 2 — Household and calendar is implemented and verified locally.
 - Per Phase 2 approval, property, vehicles, equipment, and maintenance review are deferred to the corresponding later modules.
 - Supabase CLI v3 uses `supabase/config.jsonc`. HomeHQ's npm database commands pass explicit loopback host addresses to Docker for published ports.
 
+- Feature questionnaire (2026-12-12, requested by the owner): `/questionnaire` lets each adult mark planned features Want it / Maybe / Don't need with notes, saved per Access email in `feature_votes`, and compares both sets of answers. It is a planning aid, not a household feature; question ids live in `shared/questionnaire.ts`.
+
 ## Verification and test results
 
 - Both Phase 2 migrations applied to the local HomeHQ database. All migrations replayed on a separate disposable database with its API, PostgreSQL, and Studio bound to loopback.

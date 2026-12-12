@@ -17,6 +17,11 @@ export function SetupPage() {
   return (
     <div className="space-y-8">
       <SetupContent />
+      <section className="panel max-w-3xl space-y-3">
+        <h2 className="text-xl font-semibold">Feature questionnaire</h2>
+        <p className="text-sm text-muted-foreground">Say which planned features HomeHQ should and shouldn’t have, then compare answers.</p>
+        <Link className="secondary" to="/questionnaire">Open the questionnaire</Link>
+      </section>
       <section className="panel max-w-3xl space-y-4">
         <h2 className="text-xl font-semibold">Display and sign-in</h2>
         <ThemeControl timeZone={household.data?.time_zone} />
