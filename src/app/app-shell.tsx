@@ -34,7 +34,8 @@ export function AppShell() {
       </a>
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur">
         <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 py-1.5 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-8 sm:py-3">
-          <Link to="/" className="inline-flex min-h-11 items-center text-xl font-semibold tracking-tight">
+          <Link to="/" className="inline-flex min-h-11 items-center gap-2 text-xl font-semibold tracking-tight">
+            <img src="/favicon.svg" alt="" width={32} height={32} className="size-8 rounded-lg" />
             HomeHQ<span className="sr-only"> home</span>
           </Link>
           <nav aria-label="Main" className="hidden items-center gap-5 sm:flex">
