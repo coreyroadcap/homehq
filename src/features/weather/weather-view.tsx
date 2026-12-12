@@ -4,7 +4,7 @@ import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { dateLabel } from '@/features/calendar/calendar'
 import {
-  clockLabel, compassDirection, dayParts, describeWeather, isDaytime, precipitationText, today, upcomingHours, useWeather,
+  clockLabel, compassDirection, dayParts, describeWeather, isDaytime, precipitationText, sixHourBlocks, today, upcomingHours, useWeather,
   type DailyWeather, type Forecast,
 } from './weather'
 
@@ -73,6 +73,32 @@ function HourlyStrip({ forecast, localNow, hours }: { forecast: Forecast; localN
   )
 }
 
+const range = (low: number, high: number) => (low === high ? `${low}°` : `${low}–${high}°`)
+
+/** Four 6-hour blocks for the next day: what it will feel like outside, for deciding what everyone wears. */
+function SixHourBlocks({ forecast, localNow }: { forecast: Forecast; localNow: string }) {
+  return (
+    <ul className="grid grid-cols-2 gap-2 lg:grid-cols-4" aria-label="Next 24 hours in 6-hour blocks">
+      {sixHourBlocks(forecast, localNow).map((block) => {
+        const condition = describeWeather(block.code, block.is_day)
+        return (
+          <li key={block.range} className="space-y-1 rounded-lg bg-muted p-3">
+            <p className="font-semibold leading-tight">{block.label}</p>
+            <p className="text-xs text-muted-foreground">{block.range}</p>
+            <p className="flex items-center gap-2 pt-1">
+              <span className="text-2xl" aria-hidden="true">{condition.icon}</span>
+              <span className="text-xl font-semibold tabular-nums">{range(block.low, block.high)}</span>
+            </p>
+            <p className="text-sm">{condition.label}</p>
+            <p className="text-sm tabular-nums">Feels like {range(block.feels_low, block.feels_high)}</p>
+            <p className="text-sm tabular-nums">{block.precip_chance}% rain</p>
+          </li>
+        )
+      })}
+    </ul>
+  )
+}
+
 /** Dashboard card: today's forecast first, then a quick look at the next few days. */
 export function WeatherToday({ householdId, timeZone, localNow }: { householdId: string; timeZone: string; localNow: string }) {
   const date = localNow.slice(0, 10)
@@ -84,7 +110,7 @@ export function WeatherToday({ householdId, timeZone, localNow }: { householdId:
       </div>
       <WithForecast householdId={householdId}>{(forecast) => <>
         <TodayNow forecast={forecast} date={date} />
-        <HourlyStrip forecast={forecast} localNow={localNow} hours={12} />
+        <SixHourBlocks forecast={forecast} localNow={localNow} />
         <ul className="grid grid-cols-3 gap-2 border-t border-border pt-3 text-sm" aria-label="Next three days">
           {forecast.days.filter((day) => day.date > date).slice(0, 3).map((day) => {
             const condition = describeWeather(day.code)

@@ -36,6 +36,66 @@ export function upcomingHours(forecast: Forecast, localNow: string, count: numbe
   return forecast.hourly.filter(({ time }) => time.slice(0, 13) >= hour).slice(0, count)
 }
 
+export interface WeatherBlock {
+  label: string
+  /** e.g. '6 AM – 12 PM'; the first block starts at the current hour. */
+  range: string
+  low: number
+  high: number
+  feels_low: number
+  feels_high: number
+  precip_chance: number
+  code: number
+  is_day: boolean
+}
+
+const blockNames = ['Overnight', 'Morning', 'Afternoon', 'Evening']
+
+/**
+ * The next 24 hours as four 6-hour blocks aligned to the clock (12–6 AM overnight, 6 AM–12 PM morning, and so on),
+ * starting with the block that holds the current hour. When that block has less than two hours left, it starts with
+ * the next one instead, since the current conditions are already shown. For deciding what to wear.
+ */
+export function sixHourBlocks(forecast: Forecast, localNow: string): WeatherBlock[] {
+  const today = localNow.slice(0, 10)
+  const currentHour = localNow.slice(0, 13)
+  const firstIndex = forecast.hourly.findIndex(({ time }) => time.slice(0, 13) >= currentHour)
+  if (firstIndex < 0) return []
+  const blocks: WeatherBlock[] = []
+  const sizes: number[] = []
+  let index = firstIndex
+  while (blocks.length < 5 && index < forecast.hourly.length) {
+    const startHour = Number(forecast.hourly[index].time.slice(11, 13))
+    const slot = Math.floor(startHour / 6)
+    const hours: HourlyWeather[] = []
+    while (index < forecast.hourly.length && Math.floor(Number(forecast.hourly[index].time.slice(11, 13)) / 6) === slot) {
+      hours.push(forecast.hourly[index])
+      index += 1
+    }
+    const first = hours[0]
+    const date = first.time.slice(0, 10)
+    const endHour = ((slot + 1) * 6) % 24
+    const temperatures = hours.map(({ temperature }) => temperature)
+    const feels = hours.map(({ temperature, feels_like }) => feels_like ?? temperature)
+    const middle = hours[Math.floor(hours.length / 2)]
+    blocks.push({
+      label: date === today || slot === 0 ? blockNames[slot] : `Tomorrow ${blockNames[slot].toLowerCase()}`,
+      range: `${clockLabel(first.time)} – ${clockLabel(`${date}T${String(endHour).padStart(2, '0')}:00`)}`,
+      low: Math.min(...temperatures),
+      high: Math.max(...temperatures),
+      feels_low: Math.min(...feels),
+      feels_high: Math.max(...feels),
+      precip_chance: Math.max(...hours.map(({ precip_chance }) => precip_chance)),
+      // WMO codes rise with severity, so the highest code is the weather worth dressing for.
+      code: Math.max(...hours.map(({ code }) => code)),
+      is_day: isDaytime(forecast, middle.time),
+    })
+    sizes.push(hours.length)
+  }
+  const start = sizes[0] < 2 && blocks.length > 4 ? 1 : 0
+  return blocks.slice(start, start + 4)
+}
+
 export interface DayPart {
   label: string
   temperature: number

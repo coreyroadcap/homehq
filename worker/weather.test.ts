@@ -40,6 +40,7 @@ const sample = {
   hourly: {
     time: hours,
     temperature_2m: hours.map((_, i) => 30 + (i % 24)),
+    apparent_temperature: hours.map((_, i) => 25 + (i % 24)),
     precipitation_probability: hours.map((_, i) => (i % 24 >= 12 && i % 24 <= 17 ? 60 : 10)),
     weather_code: hours.map(() => 61),
     wind_speed_10m: hours.map(() => 8),
@@ -87,6 +88,7 @@ describe('weather', () => {
     const forecast = normalizeForecast(sample, 'Home', '2026-12-12T19:30:00.000Z')
     expect(forecast.current).toMatchObject({ temperature: 42, feels_like: 36, is_day: true, wind_gusts: 22 })
     expect(forecast.hourly).toHaveLength(48)
+    expect(forecast.hourly[0]).toMatchObject({ temperature: 30, feels_like: 25 })
     expect(forecast.days[0]).toMatchObject({ high: 45, low: 31, precip_chance: 80, precip_amount: 0.37, uv_max: 2 })
     expect(forecast.days[1]).toMatchObject({ snow_amount: 1.25, uv_max: 0 })
     expect(() => normalizeForecast({}, 'Home', '')).toThrow()

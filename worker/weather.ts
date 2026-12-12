@@ -27,7 +27,7 @@ export function forecastRequestUrl(latitude: number, longitude: number, timeZone
     wind_speed_unit: 'mph',
     precipitation_unit: 'inch',
     current: 'temperature_2m,apparent_temperature,weather_code,is_day,relative_humidity_2m,wind_speed_10m,wind_gusts_10m,wind_direction_10m',
-    hourly: 'temperature_2m,precipitation_probability,weather_code,wind_speed_10m',
+    hourly: 'temperature_2m,apparent_temperature,precipitation_probability,weather_code,wind_speed_10m',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,apparent_temperature_max,apparent_temperature_min,precipitation_probability_max,precipitation_sum,snowfall_sum,wind_speed_10m_max,wind_gusts_10m_max,wind_direction_10m_dominant,uv_index_max,sunrise,sunset',
   })
   return `${forecastUrl}?${params}`
@@ -63,6 +63,7 @@ export function normalizeForecast(body: unknown, locationName: string, fetchedAt
     hourly: hourly.time.map((time, i) => ({
       time: String(time),
       temperature: round(at(hourly, 'temperature_2m', i)),
+      feels_like: round(at(hourly, 'apparent_temperature', i) ?? at(hourly, 'temperature_2m', i)),
       precip_chance: round(at(hourly, 'precipitation_probability', i)),
       code: round(at(hourly, 'weather_code', i)),
       wind_speed: round(at(hourly, 'wind_speed_10m', i)),
