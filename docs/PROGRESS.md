@@ -6,6 +6,7 @@ Phase 2 — Household and calendar is implemented and verified locally.
 
 ## Completed work
 
+- 2026-12-12: Replaced the sample weather with a live Open-Meteo forecast (free, no API key). The home location is chosen once in Settings by town or ZIP code and stored rounded to about 1 km (`migrations/0002_weather.sql`). The Worker (`worker/weather.ts`) fetches at most once per 30 minutes per household and keeps the last forecast in D1, showing it marked out of date if the provider is down. The dashboard leads with today's weather (current conditions, high/low, rain chance, wind, next 12 hours, next three days); the new Weather page adds a 24-hour strip and a detailed card for each of the next seven days (morning/afternoon/evening, precipitation amounts, feels-like, wind and gusts, UV, sunrise and sunset).
 - 2026-12-11: Moved from Supabase to Cloudflare at the owner's request. The app is served by a Cloudflare Worker with a D1 database (`migrations/0001_household_calendar.sql`) and a JSON API in `worker/`. Cloudflare Access protects the site and the Worker re-verifies the Access token (fails closed if unconfigured). The PostgreSQL functions were ported to `worker/store.ts`, with each write applied as one atomic D1 batch. The pgTAP checks were ported to `worker/store.test.ts`, which runs the real migration on in-memory SQLite. Weeks now start on Sunday.
 
 - Phase 1 is recorded in local commit `1838bd1`. The frontend, local Supabase stack, migration workflow, generated database types, and test commands are in use.
@@ -17,7 +18,7 @@ Phase 2 — Household and calendar is implemented and verified locally.
 
 ## Outstanding work
 
-- Choose a live forecast provider in later work. Property and equipment setup belongs with those modules in Phase 4. Background reminder delivery, authentication, and offline reads remain assigned to deployment readiness.
+- Property and equipment setup belongs with those modules in Phase 4. Background reminder delivery, authentication, and offline reads remain assigned to deployment readiness.
 
 ## Technical decisions
 
@@ -25,11 +26,11 @@ Phase 2 — Household and calendar is implemented and verified locally.
 - Store timed events as instants alongside their wall-clock anchors and IANA time zone. Store all-day ranges with exclusive end dates. Generate RRULE occurrences inside the visible date range, then convert timed occurrences to instants.
 - For a spring clock gap, move the occurrence forward by the gap. Use the later instant for repeated autumn wall times, matching PostgreSQL. Keep separately edited occurrences as standalone events if a series timing change invalidates their original anchors.
 - Automatic theme uses light from 07:00 through 18:59 in the household time zone. System, Light, and Dark remain manual choices. Five minutes of inactivity returns home and applies the device's profile preference.
-- Reminder offsets are opt-in and appear on the open dashboard when due. The weather card uses synthetic sample values. The app rejects offline mutations instead of queuing them.
+- Reminder offsets are opt-in and appear on the open dashboard when due. The app rejects offline mutations instead of queuing them.
 
 ## Deviations from approved documentation
 
-- Per Phase 2 approval, property, vehicles, equipment, and maintenance review are deferred to the corresponding later modules. A local fixture supplies weather until a live provider is selected.
+- Per Phase 2 approval, property, vehicles, equipment, and maintenance review are deferred to the corresponding later modules.
 - Supabase CLI v3 uses `supabase/config.jsonc`. HomeHQ's npm database commands pass explicit loopback host addresses to Docker for published ports.
 
 ## Verification and test results
@@ -45,5 +46,5 @@ Phase 2 — Household and calendar is implemented and verified locally.
 - Deployed at homehq.coreyroadcap.workers.dev behind Cloudflare Access (one-time PIN). Workers Builds deploys pushes to `main`. `/api/access-check` explains a refused sign-in without returning household data. The browser scenario has not been re-run since the move to Cloudflare.
 - There are no live updates. Every screen refetches household data once a minute, so a change on one phone can take up to a minute to show on the display.
 
-- The live forecast provider and device-level reminder delivery are intentionally pending. No physical phone or display has been tested.
+- Device-level reminder delivery is intentionally pending. No physical phone or display has been tested.
 - Browser verification uses local Playwright binaries and temporary Ubuntu libraries. The regular browser setup command is in the README.

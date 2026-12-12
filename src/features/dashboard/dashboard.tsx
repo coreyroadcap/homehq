@@ -6,7 +6,7 @@ import { Button } from '@/components/ui/button'
 import { CalendarEventLink } from '@/features/calendar/event-link'
 import { addDays, dateLabel, eventOccurrences, occurrenceIdentity, useCalendarEvents, weekStart, type Occurrence } from '@/features/calendar/calendar'
 import { activeProfile, useDevice, useMembers, type Household } from '@/features/household/household'
-import { hourlyWeatherFixture } from './weather'
+import { WeatherToday } from '@/features/weather/weather-view'
 
 export function Dashboard({ household }: { household: Household }) {
   const [instant, setInstant] = useState(() => Temporal.Now.instant())
@@ -55,6 +55,8 @@ export function Dashboard({ household }: { household: Household }) {
           <p className="text-sm text-muted-foreground">{dateLabel(today)}</p>
         </div>
       </div>
+      <WeatherToday householdId={household.id} timeZone={household.time_zone}
+        localNow={localNow.toPlainDateTime().toString({ smallestUnit: 'minute' })} />
       {events.isPending ? <Loading>Loading the schedule…</Loading> : events.error
         ? <ErrorMessage message="The schedule could not be loaded." retry={() => void events.refetch()} />
         : <>
@@ -87,7 +89,7 @@ export function Dashboard({ household }: { household: Household }) {
             </div>
           </section>
         </>}
-      <div className="grid gap-4 lg:grid-cols-2">
+      <div>
         <section className="panel space-y-3">
           <h2 className="text-lg font-semibold">Family</h2>
           {members.isPending ? <Loading>Loading members…</Loading> : members.error
@@ -96,16 +98,6 @@ export function Dashboard({ household }: { household: Household }) {
               {visibleMembers.map((member) => <li key={member.id} className="rounded-md border-l-4 bg-muted p-3 font-medium"
                 style={{ borderColor: member.display_color }}>{member.display_name}</li>)}
             </ul> : <p className="text-sm text-muted-foreground">No member cards yet. <Link className="underline" to="/settings">Manage members</Link></p>}
-        </section>
-        <section className="panel space-y-3">
-          <div><h2 className="text-lg font-semibold">Hourly weather</h2><p className="text-sm text-muted-foreground">Sample data</p></div>
-          <ul className="grid grid-cols-3 gap-3 text-center sm:grid-cols-6" aria-label="Sample hourly temperatures and rain chances">
-            {hourlyWeatherFixture(localNow.hour).map(({ hour, temperature, rain }) => <li key={hour} className="space-y-1">
-              <p className="text-xs text-muted-foreground">{hour % 12 || 12} {hour < 12 ? 'AM' : 'PM'}</p>
-              <p className="font-semibold">{temperature}°F</p>
-              <p className="text-xs text-muted-foreground">{rain}% rain</p>
-            </li>)}
-          </ul>
         </section>
       </div>
     </div>

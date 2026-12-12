@@ -7,6 +7,9 @@ export interface Household {
   event_color: string
   setup_step: number
   created_at: string
+  location_name: string | null
+  latitude: number | null
+  longitude: number | null
 }
 
 export interface Member {

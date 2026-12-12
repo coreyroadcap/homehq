@@ -20,6 +20,7 @@ export function AppShell() {
               HomeHQ<span className="sr-only"> home</span>
             </Link>
             <NavLink className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold" to="/calendar">Calendar</NavLink>
+            <NavLink className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold" to="/weather">Weather</NavLink>
             <NavLink className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold" to="/settings">Settings</NavLink>
           </nav>
           <div className="flex flex-wrap items-center gap-3">

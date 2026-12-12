@@ -82,7 +82,7 @@ The Foundation browser tests use port `5175` and launch the shell independently 
 
 1. Open the app and select **Set up household**. Save a household name and IANA time zone. Add members, then refresh between steps and resume. A child with **Show on dashboard** and **Allow profile switching** unchecked can still be associated with events.
 2. In **Calendar**, select a day and add a timed event with a weekly repeat and no reminder. Confirm that the same local time appears across a daylight saving change. Edit one occurrence, then try an edit that splits the future series. Add a multi-day all-day event and check the first and last day shown on the calendar.
-3. Finish setup. Check the dashboard clock, today and tomorrow lists, and the Sunday–Saturday calendar. Check the layout at phone and display widths. The weather card is labeled sample data, and only opted-in event reminders appear on the dashboard.
+3. Finish setup. Check the dashboard clock, today and tomorrow lists, and the Sunday–Saturday calendar. Check the layout at phone and display widths. Choose a weather location in Settings to see the live forecast on the dashboard and Weather page. Only opted-in event reminders appear on the dashboard.
 4. In **Settings**, set a default profile and choose to return to it on inactivity. Switch profiles, reload, and leave the app idle for five minutes. It should return home and restore the default profile. The Automatic theme uses light from 07:00 through 18:59 in the household time zone.
 
 The household and calendar browser scenario uses port `5174`. `npm run test:e2e:calendar` starts the Worker with a fresh local D1 database in `.wrangler/e2e` and runs the scenario against it.

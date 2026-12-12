@@ -7,6 +7,7 @@ import { HouseholdDetails } from './household-details'
 import { householdKey, useHousehold, useMembers, type Household } from './household'
 import { MembersForm } from './members-form'
 import { DeviceSettings } from './device-settings'
+import { LocationSettings } from '@/features/weather/location-settings'
 
 const stepNames = ['Household', 'Members', 'Family schedule', 'Review']
 
@@ -103,6 +104,7 @@ function HouseholdSettings({ household }: { household: Household }) {
         <h2 className="text-xl font-semibold">Household</h2>
         <HouseholdDetails household={household} />
       </section>
+      <LocationSettings household={household} />
       <section className="space-y-4">
         <h2 className="text-xl font-semibold">Members</h2>
         <MembersForm householdId={household.id} />

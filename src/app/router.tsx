@@ -14,6 +14,7 @@ export const router = createBrowserRouter([
     children: [
       { index: true, element: <HomePage /> },
       { path: 'calendar', lazy: async () => ({ Component: (await import('@/features/calendar/calendar-page')).CalendarPage }) },
+      { path: 'weather', lazy: async () => ({ Component: (await import('@/features/weather/weather-page')).WeatherPage }) },
       { path: 'settings', lazy: async () => ({ Component: (await import('@/features/household/setup-page')).SetupPage }) },
       { path: '*', element: <NotFoundPage /> },
     ],
