@@ -43,7 +43,9 @@ export function Dashboard({ household }: { household: Household }) {
 
   return (
     <div className="space-y-5 sm:space-y-7">
-      <div className="flex flex-wrap items-end justify-between gap-x-5 gap-y-2">
+      {/* On phones the header already shows the house name, profile and a live clock. */}
+      <h1 className="sr-only sm:hidden">{household.name}</h1>
+      <div className="hidden flex-wrap items-end justify-between gap-x-5 gap-y-2 sm:flex">
         <div>
           <h1 className="text-2xl font-semibold tracking-tight sm:text-4xl">{household.name}</h1>
           <p className="mt-1 text-sm text-muted-foreground sm:mt-2 sm:text-base">{active ? `Viewing as ${active.display_name}` : 'Household overview'}</p>

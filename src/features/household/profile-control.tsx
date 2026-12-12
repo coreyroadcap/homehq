@@ -5,7 +5,8 @@ import { activeProfile, deviceKey, saveDevice, useDevice, useMembers } from './h
 
 export const idleTimeout = 5 * 60_000
 
-export function ProfileControl({ householdId }: { householdId: string }) {
+/** Profile switcher plus idle return-home. `compact` renders the switcher as small inline text for the phone header. */
+export function ProfileControl({ householdId, compact = false }: { householdId: string; compact?: boolean }) {
   const members = useMembers(householdId)
   const device = useDevice(householdId)
   const queryClient = useQueryClient()
@@ -46,8 +47,19 @@ export function ProfileControl({ householdId }: { householdId: string }) {
     }
   }, [])
 
-  if (members.error || device.error) return <p role="alert" className="text-sm">Profiles unavailable</p>
+  if (members.error || device.error) return <p role="alert" className={compact ? 'text-xs' : 'text-sm'}>Profiles unavailable</p>
   if (!currentProfile || device.isPending || members.isPending) return null
+  if (compact) return (
+    <label className="relative inline-flex min-w-0 items-center">
+      <span className="sr-only">Profile</span>
+      <select className="-my-1.5 max-w-32 min-w-0 appearance-none truncate bg-transparent py-1.5 pr-4 text-xs text-muted-foreground"
+        value={currentProfile.id} disabled={switchProfile.isPending} onChange={(change) => switchProfile.mutate(change.target.value)}>
+        {profiles.map(({ id, display_name }) => <option key={id} value={id}>{display_name}</option>)}
+      </select>
+      <svg aria-hidden="true" viewBox="0 0 12 12" className="pointer-events-none absolute right-0 size-3 text-muted-foreground" fill="none" stroke="currentColor" strokeWidth="1.5"><path d="m3 4.5 3 3 3-3" /></svg>
+      {switchProfile.error && <span role="alert" className="sr-only">Could not save the active profile.</span>}
+    </label>
+  )
   return (
     <div>
       <label className="flex items-center gap-2 text-sm"><span className="sr-only sm:not-sr-only">Profile</span>
