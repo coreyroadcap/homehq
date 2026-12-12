@@ -1,8 +1,9 @@
 import { Link, NavLink, Outlet } from 'react-router'
-import type { ReactNode } from 'react'
+import { useSyncExternalStore, type ReactNode } from 'react'
 import { useHousehold } from '@/features/household/household'
 import { ProfileControl } from '@/features/household/profile-control'
 import { ThemeApplier } from './theme/theme-control'
+import { HeaderClock } from './header-clock'
 
 // Simple line icons (24px grid) so the phone tab bar needs no icon package.
 const icons: Record<string, ReactNode> = {
@@ -21,8 +22,23 @@ const sections = [
   { to: '/settings', label: 'Settings', icon: 'settings', end: false },
 ]
 
+const wideQuery = '(min-width: 40rem)'
+function subscribeWide(onChange: () => void) {
+  const media = window.matchMedia(wideQuery)
+  media.addEventListener('change', onChange)
+  return () => media.removeEventListener('change', onChange)
+}
+/** True at Tailwind's `sm` breakpoint and up. One profile switcher is mounted at a time so its idle timer never runs twice. */
+function useWide() {
+  return useSyncExternalStore(subscribeWide, () => window.matchMedia(wideQuery).matches, () => true)
+}
+
 export function AppShell() {
   const household = useHousehold()
+  const wide = useWide()
+  const ready = household.data?.setup_step === 4
+  const houseName = household.data?.name || 'HomeHQ'
+  const location = household.data?.location_name?.split(',')[0]
   return (
     <div className="min-h-dvh">
       <ThemeApplier timeZone={household.data?.time_zone} />
@@ -33,19 +49,29 @@ export function AppShell() {
         Skip to content
       </a>
       <header className="sticky top-0 z-20 border-b border-border bg-card/95 pt-[env(safe-area-inset-top)] text-card-foreground backdrop-blur">
-        <div className="mx-auto flex max-w-5xl items-center justify-between gap-4 py-1.5 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:px-8 sm:py-3">
-          <Link to="/" className="inline-flex min-h-11 items-center gap-2 text-xl font-semibold tracking-tight">
-            <img src="/favicon.svg" alt="" width={32} height={32} className="size-8 rounded-lg" />
-            HomeHQ<span className="sr-only"> home</span>
-          </Link>
+        <div className="mx-auto flex max-w-5xl items-center justify-between gap-3 py-1.5 pr-[max(1rem,env(safe-area-inset-right))] pl-[max(1rem,env(safe-area-inset-left))] sm:gap-4 sm:px-8 sm:py-3">
+          <div className="flex min-w-0 items-center gap-2">
+            <Link to="/" className="inline-flex min-h-11 shrink-0 items-center gap-2 text-xl font-semibold tracking-tight">
+              <img src="/favicon.svg" alt="" width={32} height={32} className="size-9 rounded-lg sm:size-8" />
+              <span className="sr-only sm:not-sr-only">{houseName}</span>
+              <span className="sr-only"> home</span>
+            </Link>
+            {!wide && <div className="min-w-0">
+              <Link to="/" tabIndex={-1} aria-hidden="true" className="block truncate text-base leading-tight font-semibold tracking-tight">{houseName}</Link>
+              <div className="flex min-w-0 items-center gap-1 text-xs leading-tight text-muted-foreground">
+                {location && <span className="truncate">{location}</span>}
+                {location && ready && <span aria-hidden="true">·</span>}
+                {ready && <ProfileControl householdId={household.data!.id} compact />}
+              </div>
+            </div>}
+          </div>
           <nav aria-label="Main" className="hidden items-center gap-5 sm:flex">
             {sections.slice(1).map(({ to, label }) => (
               <NavLink key={to} className="inline-flex min-h-11 items-center text-sm hover:underline aria-current:font-semibold aria-current:underline" to={to}>{label}</NavLink>
             ))}
           </nav>
-          <div className="ml-auto sm:ml-0">
-            {household.data?.setup_step === 4 && <ProfileControl householdId={household.data.id} />}
-          </div>
+          {wide ? <div>{ready && <ProfileControl householdId={household.data!.id} />}</div>
+            : <HeaderClock timeZone={household.data?.time_zone} className="shrink-0 text-right" />}
         </div>
       </header>
       <main id="main-content" tabIndex={-1}
