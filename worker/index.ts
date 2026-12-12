@@ -3,6 +3,7 @@ import {
   advanceHouseholdSetup, deleteCalendarEvent, getDevice, getEvents, getHousehold, getMembers, initializeHousehold,
   saveCalendarEvent, saveDevice, saveHouseholdDetails, saveHouseholdMembers, UserError, type Db, type Value,
 } from './store'
+import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
 
 interface Env extends AccessEnv {
   DB: D1Database
@@ -32,6 +33,8 @@ const text = (args: Args, key: string) => {
 }
 const optional = (args: Args, key: string) => (typeof args[key] === 'string' ? args[key] as string : null)
 
+const outbound = (url: string) => fetch(url, { headers: { Accept: 'application/json' } })
+
 const actions: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   initialize_household: (db, a) => initializeHousehold(db, text(a, 'p_name'), text(a, 'p_time_zone'), text(a, 'p_event_color')),
   save_household_details: (db, a) => saveHouseholdDetails(db, text(a, 'p_household_id'), text(a, 'p_name'),
@@ -39,6 +42,12 @@ const actions: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
   save_household_members: (db, a) => {
     if (!Array.isArray(a.p_members)) throw new UserError('Missing p_members.')
     return saveHouseholdMembers(db, text(a, 'p_household_id'), a.p_members)
+  },
+  save_household_location: (db, a) => {
+    if (a.p_name === null) return saveHouseholdLocation(db, text(a, 'p_household_id'), null)
+    return saveHouseholdLocation(db, text(a, 'p_household_id'), {
+      name: text(a, 'p_name'), latitude: Number(a.p_latitude), longitude: Number(a.p_longitude),
+    })
   },
   advance_household_setup: (db, a) => advanceHouseholdSetup(db, text(a, 'p_household_id'), Number(a.p_step)),
   save_device: (db, a) => saveDevice(db, {
@@ -65,9 +74,11 @@ async function handleApi(request: Request, env: Env, url: URL) {
 
   if (request.method === 'GET') {
     if (parts.length === 1 && parts[0] === 'household') return json(await getHousehold(db))
+    if (parts.length === 1 && parts[0] === 'places') return json(await searchPlaces(url.searchParams.get('q') ?? '', outbound))
     if (parts[0] === 'households' && parts[1]) {
       if (parts.length === 3 && parts[2] === 'members') return json(await getMembers(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'events') return json(await getEvents(db, parts[1]))
+      if (parts.length === 3 && parts[2] === 'weather') return json(await getWeather(db, parts[1], outbound))
       if (parts.length === 4 && parts[2] === 'devices') return json(await getDevice(db, parts[1], parts[3]))
     }
   }
