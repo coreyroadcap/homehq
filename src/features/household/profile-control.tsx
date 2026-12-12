@@ -48,8 +48,8 @@ export function ProfileControl({ householdId }: { householdId: string }) {
   if (!currentProfile || device.isPending || members.isPending) return null
   return (
     <div>
-      <label className="flex items-center gap-2 text-sm">Profile
-        <select className="control max-w-36" value={currentProfile.id} disabled={switchProfile.isPending}
+      <label className="flex items-center gap-2 text-sm"><span className="sr-only sm:not-sr-only">Profile</span>
+        <select className="control max-w-36 min-w-0" value={currentProfile.id} disabled={switchProfile.isPending}
           onChange={(change) => switchProfile.mutate(change.target.value)}>
           {profiles.map(({ id, display_name }) => <option key={id} value={id}>{display_name}</option>)}
         </select>
