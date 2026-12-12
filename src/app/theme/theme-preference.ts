@@ -1,9 +1,9 @@
 const themeStorageKey = 'homehq-theme'
 
-type ThemePreference = 'automatic' | 'system' | 'light' | 'dark'
+type ThemePreference = 'system' | 'light' | 'dark'
 
 export function isThemePreference(value: unknown): value is ThemePreference {
-  return value === 'automatic' || value === 'system' || value === 'light' || value === 'dark'
+  return value === 'system' || value === 'light' || value === 'dark'
 }
 
 export function readThemePreference(): ThemePreference | null {

@@ -46,7 +46,7 @@ const allDay = '30000000-0000-4000-8000-000000000005'
 
 const hiddenChild: MemberDraft = {
   id: child, display_name: 'Fixture child', display_color: '#112233', member_type: 'child',
-  show_on_dashboard: false, allow_profile_switch: false, active: true, enable_availability: false,
+  show_on_dashboard: false, allow_profile_switch: false, return_home_when_idle: true, active: true, enable_availability: false,
   enable_checkins: false, enable_emotions: false, enable_stickers: false, enable_rocking_chair: false,
   rocking_chair_minutes: null, sort_order: 0,
 }
@@ -79,6 +79,14 @@ describe('household and calendar store', () => {
     await saveHouseholdMembers(db, home, [hiddenChild])
     expect(count('select count(*) n from household_members where id = ?', child)).toBe(1)
     expect(value('select show_on_dashboard from household_members where id = ?', child)).toBe(0)
+  })
+
+  it('saves whether a profile returns home when idle, on by default', async () => {
+    expect(value('select return_home_when_idle from household_members where id = ?', otherMember)).toBe(1)
+    await saveHouseholdMembers(db, home, [{ ...hiddenChild, return_home_when_idle: false }])
+    expect(value('select return_home_when_idle from household_members where id = ?', child)).toBe(0)
+    await saveHouseholdMembers(db, home, [hiddenChild])
+    expect(value('select return_home_when_idle from household_members where id = ?', child)).toBe(1)
   })
 
   it('rejects a member that belongs to another household', async () => {

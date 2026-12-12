@@ -20,7 +20,7 @@ Reduce missed family events and repeated conversations, improve execution of pla
 
 ## Dashboard and calendar
 - Same functionality on kitchen display, office display and phones; responsive layouts. Show active profile, clock, hourly temperature and rain forecast, today/tomorrow events, permanent Sunday–Saturday weekly calendar with current day highlighted, full daily task plan, family cards and important reminders/overdue work.
-- Automatic day/night theme; return home after five minutes idle.
+- Manual theme (Match this device / Light / Dark). Return home after five minutes idle, chosen per profile (on by default).
 - Traditional monthly calendar with event text/details in day cells rather than dots alone. Tap empty day to add and event to edit. Calendar contains events only, not maintenance or tasks.
 - Events support title, dates/times, all-day, optional member associations, manually selected colors with household default. Proposed optional location, notes and recurrence. No default event reminders; optional per-event reminders.
 - Recurring event editing: individual occurrence, future occurrences, entire series (proposed behavior). Preserve local wall time across daylight saving changes.

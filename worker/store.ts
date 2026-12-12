@@ -54,7 +54,7 @@ function instant(wallTime: string, zone: string) {
 }
 
 const memberFlags = [
-  'show_on_dashboard', 'allow_profile_switch', 'enable_availability', 'enable_checkins',
+  'show_on_dashboard', 'allow_profile_switch', 'return_home_when_idle', 'enable_availability', 'enable_checkins',
   'enable_emotions', 'enable_stickers', 'enable_rocking_chair', 'active',
 ] as const
 
@@ -157,20 +157,20 @@ export async function saveHouseholdMembers(db: Db, householdId: string, members:
   await db.batch(members.map((m) => statement(
     `insert into household_members (id, household_id, display_name, member_type, display_color, show_on_dashboard,
        allow_profile_switch, enable_availability, enable_checkins, enable_emotions, enable_stickers,
-       enable_rocking_chair, rocking_chair_minutes, active, sort_order)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+       enable_rocking_chair, rocking_chair_minutes, active, sort_order, return_home_when_idle)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      on conflict (id) do update set display_name = excluded.display_name, member_type = excluded.member_type,
        display_color = excluded.display_color, show_on_dashboard = excluded.show_on_dashboard,
        allow_profile_switch = excluded.allow_profile_switch, enable_availability = excluded.enable_availability,
        enable_checkins = excluded.enable_checkins, enable_emotions = excluded.enable_emotions,
        enable_stickers = excluded.enable_stickers, enable_rocking_chair = excluded.enable_rocking_chair,
        rocking_chair_minutes = excluded.rocking_chair_minutes, active = excluded.active,
-       sort_order = excluded.sort_order
+       sort_order = excluded.sort_order, return_home_when_idle = excluded.return_home_when_idle
      where household_members.household_id = excluded.household_id`,
     m.id, householdId, m.display_name.trim(), m.member_type, m.display_color, bool(m.show_on_dashboard),
     bool(m.allow_profile_switch), bool(m.enable_availability), bool(m.enable_checkins), bool(m.enable_emotions),
     bool(m.enable_stickers), bool(m.enable_rocking_chair), m.rocking_chair_minutes ?? null, bool(m.active),
-    m.sort_order,
+    m.sort_order, bool(m.return_home_when_idle ?? true),
   )))
 }
 

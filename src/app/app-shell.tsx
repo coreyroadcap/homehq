@@ -25,7 +25,7 @@ export function AppShell() {
   const household = useHousehold()
   return (
     <div className="min-h-dvh">
-      <ThemeApplier timeZone={household.data?.time_zone} />
+      <ThemeApplier />
       <a
         className="sr-only rounded-md bg-background px-4 py-3 text-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-30"
         href="#main-content"

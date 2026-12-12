@@ -2,10 +2,11 @@
 
 ## Current implementation phase
 
-Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was rewritten on 2026-12-12 from the feature questionnaire (docs/IMPLEMENTATION.md v2.0). Next: 2a quick changes, then Phase 3 Tasks and weekly planning.
+Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was rewritten on 2026-12-12 from the feature questionnaire (docs/IMPLEMENTATION.md v2.0). 2a quick changes are done except the recycling suggestion; next is Phase 3 Tasks and weekly planning.
 
 ## Completed work
 
+- 2026-12-12: 2a quick changes. Removed the automatic day/night theme; Settings offers Match this device / Light / Dark, and a saved "automatic" choice now means Match this device. Returning home after five minutes idle is now a per-member checkbox under Members ("Return home after five minutes idle", on by default, `migrations/0005_member_idle_return.sql`); when the active profile has it off, idle does nothing, and the device's "Profile after five minutes idle" choice only applies to profiles that return home.
 - 2026-12-12: Both adults answered the feature questionnaire. The implementation plan and requirements were updated from the answers (owner's answer used on the two differences: service history and meter logs stay in).
 - 2026-12-12: Added the feature questionnaire at `/questionnaire` (PR 5).
 - 2026-12-12: Reworked the phone layout. Phones get a bottom tab bar (Home, Calendar, Weather, Settings) and a slim sticky top bar with the profile picker; wider screens keep the links in the header. Theme and Sign out moved to a "Display and sign-in" panel in Settings. The page respects iPhone safe areas (`viewport-fit=cover`). On phones the calendar is a day-by-day list for the month that starts at today (earlier days on request) instead of the seven-column grid, and the dashboard's This week list hides empty days other than today. The Phase 2 Chromium scenario passed again against a local D1 database.
@@ -28,7 +29,7 @@ Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was 
 - (Superseded by D1: each write is one atomic D1 batch in `worker/store.ts`.) Originally used Supabase transactions for setup creation, member upserts, device saves, event writes, recurrence splits, and linked member and reminder updates. Browser requests use only the local publishable key. Phase 2 grants are for the loopback-only development install.
 - Store timed events as instants alongside their wall-clock anchors and IANA time zone. Store all-day ranges with exclusive end dates. Generate RRULE occurrences inside the visible date range, then convert timed occurrences to instants.
 - For a spring clock gap, move the occurrence forward by the gap. Use the later instant for repeated autumn wall times, matching the original PostgreSQL behavior. Keep separately edited occurrences as standalone events if a series timing change invalidates their original anchors.
-- Automatic theme uses light from 07:00 through 18:59 in the household time zone (to be removed in 2a; System, Light, and Dark stay). Five minutes of inactivity returns home and applies the device's profile preference.
+- Theme is manual: Match this device, Light or Dark (the automatic day/night theme was removed in 2a). Five minutes of inactivity returns home and applies the device's profile preference, but only when the active profile has "Return home after five minutes idle" on.
 - Reminder offsets are opt-in and appear on the open dashboard when due. The app rejects offline mutations instead of queuing them.
 
 ## Deviations from approved documentation

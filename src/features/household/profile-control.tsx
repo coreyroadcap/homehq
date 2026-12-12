@@ -23,6 +23,8 @@ export function ProfileControl({ householdId }: { householdId: string }) {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: deviceKey(householdId) }),
   })
   const returnHome = useEffectEvent(() => {
+    // Each profile chooses whether five idle minutes send this device back home.
+    if (currentProfile && !currentProfile.return_home_when_idle) return
     void navigate('/', { replace: true })
     if (device.data?.profile_behavior === 'return_to_default' && device.data.active_member_id !== savedDefault) {
       switchProfile.mutate(savedDefault)
