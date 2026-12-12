@@ -4,6 +4,7 @@ import {
   saveCalendarEvent, saveDevice, saveHouseholdDetails, saveHouseholdMembers, UserError, type Db, type Value,
 } from './store'
 import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
+import { getQuestionnaire, saveFeatureVote } from './questionnaire'
 
 interface Env extends AccessEnv {
   DB: D1Database
@@ -35,7 +36,7 @@ const optional = (args: Args, key: string) => (typeof args[key] === 'string' ? a
 
 const outbound = (url: string) => fetch(url, { headers: { Accept: 'application/json' } })
 
-const actions: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
+const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unknown>> = {
   initialize_household: (db, a) => initializeHousehold(db, text(a, 'p_name'), text(a, 'p_time_zone'), text(a, 'p_event_color')),
   save_household_details: (db, a) => saveHouseholdDetails(db, text(a, 'p_household_id'), text(a, 'p_name'),
     text(a, 'p_time_zone'), text(a, 'p_event_color')),
@@ -66,14 +67,18 @@ const actions: Record<string, (db: Db, args: Args) => Promise<unknown>> = {
     householdId: text(a, 'p_household_id'), eventId: text(a, 'p_event_id'), scope: text(a, 'p_scope') as never,
     occurrence: optional(a, 'p_occurrence'),
   }),
+  save_feature_vote: (db, a, email) => saveFeatureVote(db, email, {
+    questionId: text(a, 'p_question_id'), choice: a.p_choice, comment: a.p_comment,
+  }),
 }
 
-async function handleApi(request: Request, env: Env, url: URL) {
+async function handleApi(request: Request, env: Env, url: URL, email: string) {
   const db = d1(env.DB)
   const parts = url.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent) // drop "api"
 
   if (request.method === 'GET') {
     if (parts.length === 1 && parts[0] === 'household') return json(await getHousehold(db))
+    if (parts.length === 1 && parts[0] === 'questionnaire') return json(await getQuestionnaire(db, email))
     if (parts.length === 1 && parts[0] === 'places') return json(await searchPlaces(url.searchParams.get('q') ?? '', outbound))
     if (parts[0] === 'households' && parts[1]) {
       if (parts.length === 3 && parts[2] === 'members') return json(await getMembers(db, parts[1]))
@@ -93,7 +98,7 @@ async function handleApi(request: Request, env: Env, url: URL) {
       return json({ error: 'Send the request as JSON.' }, 400)
     }
     if (!args || typeof args !== 'object') return json({ error: 'Send the request as JSON.' }, 400)
-    return json({ data: (await action(db, args as Args)) ?? null })
+    return json({ data: (await action(db, args as Args, email)) ?? null })
   }
 
   return json({ error: 'Not found.' }, 404)
@@ -114,7 +119,7 @@ export default {
       return json({ error: 'Sign in to HomeHQ.' }, 403)
     }
     try {
-      return await handleApi(request, env, url)
+      return await handleApi(request, env, url, access.email)
     } catch (error) {
       if (error instanceof UserError) return json({ error: error.message }, 400)
       if (error instanceof Error && /constraint/i.test(error.message)) {
