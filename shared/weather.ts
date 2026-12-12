@@ -22,6 +22,8 @@ export interface CurrentWeather {
 export interface HourlyWeather {
   time: string
   temperature: number
+  /** Missing from forecasts saved before it was added; use temperature then. */
+  feels_like?: number
   precip_chance: number
   code: number
   wind_speed: number
