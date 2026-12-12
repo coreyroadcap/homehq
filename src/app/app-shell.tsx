@@ -4,6 +4,7 @@ import { useHousehold } from '@/features/household/household'
 import { ProfileControl } from '@/features/household/profile-control'
 import { ThemeApplier } from './theme/theme-control'
 import { HeaderClock } from './header-clock'
+import { HeaderWeather } from './header-weather'
 import { AppUpdater } from './app-update'
 
 // Simple line icons (24px grid) so the phone tab bar needs no icon package.
@@ -63,8 +64,9 @@ export function AppShell() {
             {!wide && <div className="min-w-0">
               <Link to="/" tabIndex={-1} aria-hidden="true" className="block truncate text-base leading-tight font-semibold tracking-tight">{houseName}</Link>
               <div className="flex min-w-0 items-center gap-1 text-xs leading-tight text-muted-foreground">
-                {location && <span className="truncate">{location}</span>}
-                {location && ready && <span aria-hidden="true">·</span>}
+                {/* Small phones (iPhone SE) only have room for the profile next to the weather and clock. */}
+                {location && <span className={`truncate ${ready ? 'hidden min-[380px]:inline' : ''}`}>{location}</span>}
+                {location && ready && <span aria-hidden="true" className="hidden min-[380px]:inline">·</span>}
                 {ready && <ProfileControl householdId={household.data!.id} compact />}
               </div>
             </div>}
@@ -75,7 +77,10 @@ export function AppShell() {
             ))}
           </nav>
           {wide ? <div>{ready && <ProfileControl householdId={household.data!.id} />}</div>
-            : <HeaderClock timeZone={household.data?.time_zone} className="shrink-0 text-right" />}
+            : <div className="flex shrink-0 items-center gap-0.5 min-[380px]:gap-1.5">
+              {ready && <HeaderWeather householdId={household.data!.id} timeZone={household.data!.time_zone} />}
+              <HeaderClock timeZone={household.data?.time_zone} className="text-right" />
+            </div>}
         </div>
       </header>
       <main id="main-content" tabIndex={-1}

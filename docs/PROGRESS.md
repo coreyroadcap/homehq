@@ -43,6 +43,8 @@ Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was 
 
 - House projects tracker (2026-12-12, requested by the owner): `/projects` with `house_projects` and `house_project_dependencies` (migration 0004, which also seeds the owners' starter list into the existing household). Separate from Phase 4 maintenance; no costs.
 
+- Calendar-first phone home (2026-12-12, requested by the owners): on phones the home screen lists the coming week's events (today first, finished events dimmed), then today's tasks; the weather card, week grid and family card stay on larger screens only. The phone header shows the current temperature and today's high/low, and tapping it opens a short forecast (now, four 6-hour blocks, next three days) with links to the hourly and 7-day sections of `/weather`. The phone calendar defaults to a compact month grid with event dots and the picked day's events below; the existing day list is one tap away and the choice is remembered per device.
+
 ## Verification and test results
 
 - (Supabase era, before 2026-12-11) Both Phase 2 migrations applied to the local HomeHQ database. All migrations replayed on a separate disposable database with its API, PostgreSQL, and Studio bound to loopback.

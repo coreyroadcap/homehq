@@ -92,8 +92,17 @@ test('resumes setup, edits the calendar, and restores the default profile after 
     const phone = await mobile.newPage()
     await phone.goto('/calendar?month=2026-03')
     await expect(phone.getByRole('heading', { name: 'March 2026' })).toBeVisible()
+    // Month grid (the phone default): tapping a day lists its events below the grid.
+    await phone.getByRole('button', { name: /March 8, 2026, 2 events/ }).click()
+    await expect(phone).toHaveURL(/date=2026-03-08/)
     await expect(phone.getByRole('link', { name: /Breakfast with guests/ })).toBeVisible()
     await expect(phone.getByRole('link', { name: /Spring celebration/ })).toBeVisible()
+    expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
+    // The list view is still one tap away, and the choice sticks on this device.
+    await phone.getByRole('button', { name: 'List', exact: true }).click()
+    await expect(phone.getByRole('link', { name: /Breakfast with guests/ })).toBeVisible()
+    await phone.reload()
+    await expect(phone.getByRole('button', { name: 'List', exact: true })).toHaveAttribute('aria-pressed', 'true')
     expect(await phone.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
   } finally {
     await mobile.close()
