@@ -1,0 +1,13 @@
+# Cloudflare static asset headers.
+# The page itself must always be checked with the server so a home screen app picks up new deploys.
+/*
+  Cache-Control: no-cache
+
+# Vite puts a content hash in every file name under /assets, so these never change and can be kept.
+/assets/*
+  ! Cache-Control
+  Cache-Control: public, max-age=31536000, immutable
+
+/version.json
+  ! Cache-Control
+  Cache-Control: no-store
