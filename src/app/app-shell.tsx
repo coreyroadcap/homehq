@@ -4,6 +4,7 @@ import { useHousehold } from '@/features/household/household'
 import { ProfileControl } from '@/features/household/profile-control'
 import { ThemeApplier } from './theme/theme-control'
 import { HeaderClock } from './header-clock'
+import { AppUpdater } from './app-update'
 
 // Simple line icons (24px grid) so the phone tab bar needs no icon package.
 const icons: Record<string, ReactNode> = {
@@ -42,6 +43,7 @@ export function AppShell() {
   return (
     <div className="min-h-dvh">
       <ThemeApplier />
+      <AppUpdater />
       <a
         className="sr-only rounded-md bg-background px-4 py-3 text-foreground focus:not-sr-only focus:absolute focus:top-2 focus:left-2 focus:z-30"
         href="#main-content"
