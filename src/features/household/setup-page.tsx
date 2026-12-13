@@ -8,6 +8,7 @@ import { householdKey, useHousehold, useMembers, type Household } from './househ
 import { MembersForm } from './members-form'
 import { DeviceSettings } from './device-settings'
 import { LocationSettings } from '@/features/weather/location-settings'
+import { TabBarSettings } from '@/features/navigation/tab-bar-settings'
 import { ThemeControl } from '@/app/theme/theme-control'
 
 const stepNames = ['Household', 'Members', 'Family schedule', 'Review']
@@ -128,6 +129,7 @@ function HouseholdSettings({ household }: { household: Household }) {
         <h2 className="text-xl font-semibold">Members</h2>
         <MembersForm householdId={household.id} />
       </section>
+      <TabBarSettings householdId={household.id} />
       <DeviceSettings householdId={household.id} />
     </section>
   )
