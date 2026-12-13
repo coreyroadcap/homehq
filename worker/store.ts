@@ -202,6 +202,14 @@ export async function saveMemberTabs(db: Db, householdId: string, memberId: stri
     valid.join(','), memberId, householdId)])
 }
 
+export async function saveMemberIdle(db: Db, householdId: string, memberId: string, returnHome: unknown) {
+  if (typeof returnHome !== 'boolean') throw new UserError('Choose whether this profile returns home when idle.')
+  const member = await first(db, 'select 1 from household_members where id = ? and household_id = ?', memberId, householdId)
+  if (!member) throw new UserError('Choose a member of this household.')
+  await db.batch([statement('update household_members set return_home_when_idle = ? where id = ? and household_id = ?',
+    returnHome ? 1 : 0, memberId, householdId)])
+}
+
 export async function advanceHouseholdSetup(db: Db, householdId: string, step: number) {
   if (!Number.isInteger(step) || step < 1 || step > 4) throw new UserError('Invalid household setup step.')
   await requireHousehold(db, householdId)

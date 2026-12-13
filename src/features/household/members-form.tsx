@@ -84,8 +84,6 @@ function MemberEditor({ householdId, members, onSaved }: {
                 onChange={(event) => change(member.id, { show_on_dashboard: event.target.checked })} /> Show on dashboard</label>
               <label className="check"><input type="checkbox" checked={member.allow_profile_switch}
                 onChange={(event) => change(member.id, { allow_profile_switch: event.target.checked })} /> Allow profile switching</label>
-              {member.allow_profile_switch && <label className="check"><input type="checkbox" checked={member.return_home_when_idle}
-                onChange={(event) => change(member.id, { return_home_when_idle: event.target.checked })} /> Return home after five minutes idle</label>}
             </div>
             <details>
               <summary className="cursor-pointer text-sm font-medium">Capabilities</summary>

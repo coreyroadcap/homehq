@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { EventInput, MemberDraft } from '../shared/schema'
 import {
   deleteCalendarEvent, getEvents, initializeHousehold, saveCalendarEvent, saveDevice, saveHouseholdMembers,
-  saveMemberTabs, type Db, type Value,
+  saveMemberIdle, saveMemberTabs, type Db, type Value,
 } from './store'
 
 const migrations = new URL('../migrations/', import.meta.url)
@@ -100,6 +100,15 @@ describe('household and calendar store', () => {
     await expect(saveMemberTabs(db, home, child, ['home', 'tasks', 'weather', 'bogus'])).rejects.toThrow('4 different pages')
     await expect(saveMemberTabs(db, otherHome, child, ['home', 'calendar', 'tasks', 'weather']))
       .rejects.toThrow()
+  })
+
+  it('saves whether a profile returns home when idle', async () => {
+    await saveMemberIdle(db, home, child, false)
+    expect(value('select return_home_when_idle from household_members where id = ?', child)).toBe(0)
+    await saveMemberIdle(db, home, child, true)
+    expect(value('select return_home_when_idle from household_members where id = ?', child)).toBe(1)
+    await expect(saveMemberIdle(db, home, child, 'no')).rejects.toThrow('returns home when idle')
+    await expect(saveMemberIdle(db, otherHome, child, false)).rejects.toThrow()
   })
 
   it('rejects a member that belongs to another household', async () => {

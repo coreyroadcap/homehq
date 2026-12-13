@@ -1,3 +1,5 @@
+import { useSyncExternalStore } from 'react'
+
 const themeStorageKey = 'homehq-theme'
 
 type ThemePreference = 'system' | 'light' | 'dark'
@@ -34,4 +36,8 @@ export function subscribeThemePreference(listener: () => void) {
 export function setThemePreference(preference: ThemePreference) {
   saveThemePreference(preference)
   for (const listener of listeners) listener()
+}
+
+export function useTheme() {
+  return useSyncExternalStore(subscribeThemePreference, readThemePreference) ?? 'system'
 }

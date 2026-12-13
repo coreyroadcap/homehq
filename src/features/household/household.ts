@@ -72,3 +72,16 @@ export function activeProfile(members: Member[], device?: Device | null) {
 export async function saveMemberTabs(householdId: string, memberId: string, tabs: string[]) {
   await apiRpc('save_member_tabs', { p_household_id: householdId, p_member_id: memberId, p_tabs: tabs })
 }
+
+export async function saveMemberIdle(householdId: string, memberId: string, returnHome: boolean) {
+  await apiRpc('save_member_idle', { p_household_id: householdId, p_member_id: memberId, p_return_home: returnHome })
+}
+
+/** The Cloudflare Access email this browser is signed in with. */
+export function useSignedInEmail() {
+  return useQuery({
+    queryKey: ['me'],
+    queryFn: async () => (await apiGet<{ email: string }>('me')).email,
+    staleTime: Infinity,
+  })
+}

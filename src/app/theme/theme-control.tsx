@@ -1,9 +1,5 @@
-import { useEffect, useSyncExternalStore } from 'react'
-import { isThemePreference, readThemePreference, setThemePreference, subscribeThemePreference } from './theme-preference'
-
-function useTheme() {
-  return useSyncExternalStore(subscribeThemePreference, readThemePreference) ?? 'system'
-}
+import { useEffect } from 'react'
+import { isThemePreference, setThemePreference, useTheme } from './theme-preference'
 
 /** Keeps the page's light or dark class in step with the saved preference. Renders nothing. */
 export function ThemeApplier() {

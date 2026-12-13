@@ -67,6 +67,9 @@ test('resumes setup, edits the calendar, and restores the default profile after 
   await expect(page.locator('html')).not.toHaveClass('dark')
 
   await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await expect(page.getByRole('heading', { name: 'Household', exact: true })).toBeVisible()
+  await page.getByRole('link', { name: /^Theme/ }).click()
+  await expect(page).toHaveURL('/settings/device')
   await expect(page.getByRole('combobox', { name: 'Theme' })).toHaveValue('system')
   await page.getByRole('combobox', { name: 'Default profile', exact: true }).selectOption({ label: 'Sam' })
   await page.getByLabel('Profile after five minutes idle').selectOption('return_to_default')
@@ -83,15 +86,17 @@ test('resumes setup, edits the calendar, and restores the default profile after 
   await expect(page.locator('html')).not.toHaveClass('dark')
 
   // A profile that turns off idle return stays where it is.
-  await page.getByRole('link', { name: 'Settings', exact: true }).click()
-  const morgan = page.locator('fieldset').filter({ has: page.locator('input[value="Morgan"]') })
-  await morgan.getByLabel('Return home after five minutes idle').uncheck()
-  await page.getByRole('button', { name: 'Save members' }).click()
-  await expect(page.getByRole('button', { name: 'Save members' })).toBeEnabled()
   await profile.selectOption({ label: 'Morgan' })
   await expect(profile.locator('option:checked')).toHaveText('Morgan')
+  await page.getByRole('link', { name: 'Settings', exact: true }).click()
+  await page.getByRole('link', { name: /^Return home when idle/ }).click()
+  await expect(page.getByRole('main').getByText('Morgan', { exact: true })).toBeVisible()
+  const idle = page.getByLabel('Return to Home after five minutes without a tap')
+  await idle.uncheck()
+  await expect(idle).toBeEnabled()
+  await expect(idle).not.toBeChecked()
   await page.clock.fastForward(5 * 60_000 + 1)
-  await expect(page).toHaveURL('/settings')
+  await expect(page).toHaveURL('/settings/profile')
   await expect(profile.locator('option:checked')).toHaveText('Morgan')
 
   const mobile = await browser.newContext({ ...devices['Pixel 7'], baseURL, locale: 'en-US' })

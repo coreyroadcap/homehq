@@ -26,7 +26,7 @@ function WithForecast({ householdId, children }: { householdId: string; children
   if (weather.error) return <ErrorMessage message={weather.error.message} retry={() => void weather.refetch()} />
   if (weather.data.status === 'no_location') return (
     <p className="text-sm text-muted-foreground">
-      Set your home location to see the forecast. <Link className="underline" to="/settings">Open settings</Link>
+      Set your home location to see the forecast. <Link className="underline" to="/settings/weather">Open settings</Link>
     </p>
   )
   return children(weather.data.forecast)

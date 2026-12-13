@@ -48,7 +48,7 @@ function TabBarForm({ householdId, profile }: { householdId: string; profile: Me
   return (
     <form className="space-y-4" onSubmit={(event) => { event.preventDefault(); save.mutate() }}>
       <p className="text-sm text-muted-foreground">
-        {profile.display_name}’s phone tab bar shows these {tabCount} pages, left to right, plus More. Change profile in the header to set someone else’s.
+        {profile.display_name}’s phone tab bar shows these {tabCount} pages, left to right, plus More.
       </p>
       <div className="grid gap-3 sm:grid-cols-2">
         {tabs.map((key, slot) => (
