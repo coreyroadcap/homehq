@@ -10,6 +10,8 @@ import { usePhoneLayout } from '@/lib/use-media-query'
 import { activeProfile, useDevice, useMembers, type Household, type Member } from '@/features/household/household'
 import { WeatherToday } from '@/features/weather/weather-view'
 import { TodayTasks } from '@/features/tasks/today-tasks'
+import { HolidayEntry } from '@/features/calendar/holiday-entry'
+import { holidaysBetween, type Holiday } from '@shared/holidays'
 
 export function Dashboard({ household }: { household: Household }) {
   const [instant, setInstant] = useState(() => Temporal.Now.instant())
@@ -37,6 +39,8 @@ export function Dashboard({ household }: { household: Household }) {
     return Temporal.Instant.compare(due, instant) <= 0
       && Temporal.Instant.compare(instant, occurrence.startInstant.add({ minutes: 1 })) < 0
   })
+  const holidays = holidaysBetween(firstDay, lastDay)
+  const holidaysOn = (day: string) => holidays.filter(({ date }) => date === day)
   function dailyEvents(day: string) {
     return recentEvents.filter(({ firstDay, endDay }) => day >= firstDay && day < endDay)
   }
@@ -71,14 +75,15 @@ export function Dashboard({ household }: { household: Household }) {
             <h2 className="text-lg font-semibold">Event reminders</h2>{eventList(reminderEvents)}
           </section>}
           {phone ? <>
-            <UpcomingEvents occurrences={recentEvents} today={today} now={instant} household={household} members={members.data ?? []} />
+            <UpcomingEvents occurrences={recentEvents} holidays={holidays} today={today} now={instant} household={household} members={members.data ?? []} />
             <TodayTasks householdId={household.id} today={today} />
           </> : <>
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             {[['Today', today], ['Tomorrow', tomorrow]].map(([label, day]) => (
               <section className="panel space-y-2" key={day}>
                 <h2 className="text-lg font-semibold">{label}</h2>
-                {dailyEvents(day).length ? eventList(dailyEvents(day), day) : <p className="text-sm text-muted-foreground">No events scheduled.</p>}
+                {holidaysOn(day).map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} />)}
+                {dailyEvents(day).length ? eventList(dailyEvents(day), day) : holidaysOn(day).length ? null : <p className="text-sm text-muted-foreground">No events scheduled.</p>}
               </section>
             ))}
           </div>
@@ -90,12 +95,13 @@ export function Dashboard({ household }: { household: Household }) {
             </div>
             <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-7">
               {Array.from({ length: 7 }, (_, index) => addDays(firstDay, index)).map((day) => (
-                <section className={`min-w-0 space-y-2 rounded-lg border p-2 ${day === today ? 'border-ring bg-card' : 'border-border'} ${day !== today && !dailyEvents(day).length ? 'hidden sm:block' : ''}`}
+                <section className={`min-w-0 space-y-2 rounded-lg border p-2 ${day === today ? 'border-ring bg-card' : 'border-border'} ${day !== today && !dailyEvents(day).length && !holidaysOn(day).length ? 'hidden sm:block' : ''}`}
                   key={day} aria-current={day === today ? 'date' : undefined}>
                   <h3 className="text-sm font-semibold">{dateLabel(day, { weekday: 'short', day: 'numeric' })}</h3>
+                  {holidaysOn(day).map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} compact />)}
                   {dailyEvents(day).length ? dailyEvents(day).map((occurrence) => <CalendarEventLink key={occurrenceIdentity(occurrence)}
                     occurrence={occurrence} day={day} household={household} members={members.data ?? []} compact />)
-                    : <p className="text-xs text-muted-foreground">No events</p>}
+                    : holidaysOn(day).length ? null : <p className="text-xs text-muted-foreground">No events</p>}
                 </section>
               ))}
             </div>
@@ -124,8 +130,8 @@ const upcomingDays = 7
  * Phone home screen: the coming week, today first, then each later day that has something on it.
  * An event that spans several days is listed once, on the first day shown.
  */
-function UpcomingEvents({ occurrences, today, now, household, members }: {
-  occurrences: Occurrence[]; today: string; now: Temporal.Instant; household: Household; members: Member[]
+function UpcomingEvents({ occurrences, holidays, today, now, household, members }: {
+  occurrences: Occurrence[]; holidays: Holiday[]; today: string; now: Temporal.Instant; household: Household; members: Member[]
 }) {
   const byDay = new Map<string, Occurrence[]>([[today, []]])
   for (const occurrence of occurrences) {
@@ -133,7 +139,12 @@ function UpcomingEvents({ occurrences, today, now, household, members }: {
     const day = occurrence.firstDay < today ? today : occurrence.firstDay
     byDay.set(day, [...(byDay.get(day) ?? []), occurrence])
   }
-  const days = [...byDay.keys()].sort()
+  const holidaysByDay = new Map<string, Holiday[]>()
+  for (const holiday of holidays) {
+    if (holiday.date < today) continue
+    holidaysByDay.set(holiday.date, [...(holidaysByDay.get(holiday.date) ?? []), holiday])
+  }
+  const days = [...new Set([...byDay.keys(), ...holidaysByDay.keys()])].sort()
   const tomorrow = addDays(today, 1)
   const finished = (occurrence: Occurrence) => !occurrence.event.all_day
     && Temporal.Instant.compare(wallInstant(occurrence.end, occurrence.event.time_zone), now) <= 0
@@ -145,7 +156,8 @@ function UpcomingEvents({ occurrences, today, now, household, members }: {
       </div>
       <ol className="space-y-3">
         {days.map((day) => {
-          const entries = byDay.get(day)!
+          const entries = byDay.get(day) ?? []
+          const dayHolidays = holidaysByDay.get(day) ?? []
           const label = day === today ? 'Today' : day === tomorrow ? 'Tomorrow' : dateLabel(day, { weekday: 'long' })
           return (
             <li key={day} className="space-y-1.5" aria-current={day === today ? 'date' : undefined}>
@@ -153,7 +165,8 @@ function UpcomingEvents({ occurrences, today, now, household, members }: {
                 <span className={day === today ? 'text-primary' : ''}>{label}</span>
                 <span className="font-normal text-muted-foreground">{dateLabel(day, { month: 'short', day: 'numeric' })}</span>
               </h3>
-              {entries.length ? <div className="space-y-1.5">
+              {entries.length || dayHolidays.length ? <div className="space-y-1.5">
+                {dayHolidays.map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} />)}
                 {entries.map((occurrence) => (
                   <div key={occurrenceIdentity(occurrence)} className={day === today && finished(occurrence) ? 'opacity-60' : undefined}>
                     <CalendarEventLink occurrence={occurrence} household={household} members={members} day={day} />
