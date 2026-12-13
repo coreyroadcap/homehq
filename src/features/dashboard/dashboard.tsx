@@ -5,7 +5,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { Button } from '@/components/ui/button'
 import { CalendarEventLink } from '@/features/calendar/event-link'
-import { addDays, dateLabel, eventOccurrences, occurrenceIdentity, useCalendarEvents, wallInstant, weekStart, type Occurrence } from '@/features/calendar/calendar'
+import { addDays, dateLabel, eventOccurrences, occurrenceIdentity, occurrencePhase, useCalendarEvents, weekStart, type Occurrence } from '@/features/calendar/calendar'
 import { usePhoneLayout } from '@/lib/use-media-query'
 import { activeProfile, useDevice, useMembers, type Household, type Member } from '@/features/household/household'
 import { WeatherToday } from '@/features/weather/weather-view'
@@ -15,11 +15,7 @@ import { HolidayEntry } from '@/features/calendar/holiday-entry'
 import { holidaysBetween, type Holiday } from '@shared/holidays'
 
 export function Dashboard({ household }: { household: Household }) {
-  const [instant, setInstant] = useState(() => Temporal.Now.instant())
-  useEffect(() => {
-    const timer = window.setInterval(() => setInstant(Temporal.Now.instant()), 10_000)
-    return () => window.clearInterval(timer)
-  }, [])
+  const instant = useNow()
 
   const phone = usePhoneLayout()
   const members = useMembers(household.id)
@@ -45,9 +41,13 @@ export function Dashboard({ household }: { household: Household }) {
   function dailyEvents(day: string) {
     return recentEvents.filter(({ firstDay, endDay }) => day >= firstDay && day < endDay)
   }
+  /** Today's list drops events that are already over, so it follows the clock. */
+  const todayEvents = dailyEvents(today).filter((occurrence) => occurrencePhase(occurrence, instant) !== 'ended')
+  const endedToday = dailyEvents(today).length - todayEvents.length
   function eventList(occurrences: Occurrence[], day = today) {
     return occurrences.map((occurrence) => <CalendarEventLink key={occurrenceIdentity(occurrence)}
-      occurrence={occurrence} household={household} members={members.data ?? []} day={day} />)
+      occurrence={occurrence} household={household} members={members.data ?? []} day={day}
+      inProgress={day === today && occurrencePhase(occurrence, instant) === 'now'} />)
   }
 
   return (
@@ -81,13 +81,17 @@ export function Dashboard({ household }: { household: Household }) {
             <MaintenanceDue householdId={household.id} today={today} />
           </> : <>
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
-            {[['Today', today], ['Tomorrow', tomorrow]].map(([label, day]) => (
-              <section className="panel space-y-2" key={day}>
-                <h2 className="text-lg font-semibold">{label}</h2>
-                {holidaysOn(day).map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} />)}
-                {dailyEvents(day).length ? eventList(dailyEvents(day), day) : holidaysOn(day).length ? null : <p className="text-sm text-muted-foreground">No events scheduled.</p>}
-              </section>
-            ))}
+            {[['Today', today], ['Tomorrow', tomorrow]].map(([label, day]) => {
+              const shown = day === today ? todayEvents : dailyEvents(day)
+              const empty = day === today && endedToday ? 'Nothing else today.' : 'No events scheduled.'
+              return (
+                <section className="panel space-y-2" key={day}>
+                  <h2 className="text-lg font-semibold">{label}</h2>
+                  {holidaysOn(day).map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} />)}
+                  {shown.length ? eventList(shown, day) : holidaysOn(day).length ? null : <p className="text-sm text-muted-foreground">{empty}</p>}
+                </section>
+              )
+            })}
           </div>
           <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
             <TodayTasks householdId={household.id} today={today} />
@@ -139,8 +143,11 @@ function UpcomingEvents({ occurrences, holidays, today, now, household, members 
   occurrences: Occurrence[]; holidays: Holiday[]; today: string; now: Temporal.Instant; household: Household; members: Member[]
 }) {
   const byDay = new Map<string, Occurrence[]>([[today, []]])
+  let endedToday = 0
   for (const occurrence of occurrences) {
     if (occurrence.endDay <= today) continue
+    // Once a timed event is over it leaves the list; all-day events stay all day.
+    if (occurrencePhase(occurrence, now) === 'ended') { endedToday += 1; continue }
     const day = occurrence.firstDay < today ? today : occurrence.firstDay
     byDay.set(day, [...(byDay.get(day) ?? []), occurrence])
   }
@@ -151,8 +158,6 @@ function UpcomingEvents({ occurrences, holidays, today, now, household, members 
   }
   const days = [...new Set([...byDay.keys(), ...holidaysByDay.keys()])].sort()
   const tomorrow = addDays(today, 1)
-  const finished = (occurrence: Occurrence) => !occurrence.event.all_day
-    && Temporal.Instant.compare(wallInstant(occurrence.end, occurrence.event.time_zone), now) <= 0
   return (
     <section className="space-y-3" aria-labelledby="coming-up">
       <div className="flex items-center justify-between gap-3">
@@ -173,11 +178,10 @@ function UpcomingEvents({ occurrences, holidays, today, now, household, members 
               {entries.length || dayHolidays.length ? <div className="space-y-1.5">
                 {dayHolidays.map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} />)}
                 {entries.map((occurrence) => (
-                  <div key={occurrenceIdentity(occurrence)} className={day === today && finished(occurrence) ? 'opacity-60' : undefined}>
-                    <CalendarEventLink occurrence={occurrence} household={household} members={members} day={day} />
-                  </div>
+                  <CalendarEventLink key={occurrenceIdentity(occurrence)} occurrence={occurrence} household={household}
+                    members={members} day={day} inProgress={occurrencePhase(occurrence, now) === 'now'} />
                 ))}
-              </div> : <p className="rounded border border-dashed border-border px-2 py-2 text-sm text-muted-foreground">Nothing scheduled today.</p>}
+              </div> : <p className="rounded border border-dashed border-border px-2 py-2 text-sm text-muted-foreground">{endedToday ? 'Nothing else today.' : 'Nothing scheduled today.'}</p>}
             </li>
           )
         })}
@@ -188,4 +192,27 @@ function UpcomingEvents({ occurrences, holidays, today, now, household, members 
       </p>
     </section>
   )
+}
+
+/**
+ * The current instant, refreshed every 10 seconds and again as soon as the app comes back to the
+ * foreground (iOS pauses timers while the app is in the background or the phone is locked).
+ */
+function useNow() {
+  const [instant, setInstant] = useState(() => Temporal.Now.instant())
+  useEffect(() => {
+    const tick = () => setInstant(Temporal.Now.instant())
+    const onVisible = () => { if (document.visibilityState === 'visible') tick() }
+    const timer = window.setInterval(tick, 10_000)
+    document.addEventListener('visibilitychange', onVisible)
+    window.addEventListener('pageshow', tick)
+    window.addEventListener('focus', tick)
+    return () => {
+      window.clearInterval(timer)
+      document.removeEventListener('visibilitychange', onVisible)
+      window.removeEventListener('pageshow', tick)
+      window.removeEventListener('focus', tick)
+    }
+  }, [])
+  return instant
 }
