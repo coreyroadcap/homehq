@@ -80,6 +80,8 @@ export interface EventInput {
   time_zone: string
   color?: string | null
   recurrence_rule?: string | null
+  /** Inclusive last day (YYYY-MM-DD) of a repeating event; null = forever; omitted = keep the current end. */
+  recurrence_until?: string | null
   member_ids?: string[]
   reminder_minutes?: number | null
 }
