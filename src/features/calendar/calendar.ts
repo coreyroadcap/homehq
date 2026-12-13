@@ -3,6 +3,7 @@ import { RRule } from 'rrule'
 import { useQuery } from '@tanstack/react-query'
 import { apiGet } from '@/lib/api'
 import type { CalendarEvent } from '@shared/schema'
+import { formatTime } from '@/lib/time-format'
 
 export type { CalendarEvent, Scope } from '@shared/schema'
 export type Occurrence = {
@@ -123,9 +124,7 @@ export function occurrenceUrl(occurrence: Occurrence, day?: string) {
 }
 
 export function occurrenceTime(occurrence: Occurrence, timeZone: string) {
-  return occurrence.event.all_day ? 'All day' : new Intl.DateTimeFormat(undefined, {
-    hour: 'numeric', minute: '2-digit', timeZone,
-  }).format(occurrence.startInstant.epochMilliseconds)
+  return occurrence.event.all_day ? 'All day' : formatTime(occurrence.startInstant.epochMilliseconds, timeZone)
 }
 
 export function occurrenceIdentity(occurrence: Occurrence) {

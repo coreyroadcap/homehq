@@ -1,5 +1,6 @@
 import { useQuery } from '@tanstack/react-query'
 import { apiGet, apiRpc } from '@/lib/api'
+import { clockTime } from '@/lib/time-format'
 import type { DailyWeather, Forecast, HourlyWeather, Place, WeatherResponse } from '@shared/weather'
 
 export type { DailyWeather, Forecast, HourlyWeather, Place, WeatherResponse } from '@shared/weather'
@@ -38,7 +39,7 @@ export function upcomingHours(forecast: Forecast, localNow: string, count: numbe
 
 export interface WeatherBlock {
   label: string
-  /** e.g. '6 AM – 12 PM'; the first block starts at the current hour. */
+  /** e.g. '06:00–12:00'; the first block starts at the current hour. */
   range: string
   low: number
   high: number
@@ -52,7 +53,7 @@ export interface WeatherBlock {
 const blockNames = ['Overnight', 'Morning', 'Afternoon', 'Evening']
 
 /**
- * The next 24 hours as four 6-hour blocks aligned to the clock (12–6 AM overnight, 6 AM–12 PM morning, and so on),
+ * The next 24 hours as four 6-hour blocks aligned to the clock (00:00–06:00 overnight, 06:00–12:00 morning, and so on),
  * starting with the block that holds the current hour. When that block has less than two hours left, it starts with
  * the next one instead, since the current conditions are already shown. For deciding what to wear.
  */
@@ -80,7 +81,7 @@ export function sixHourBlocks(forecast: Forecast, localNow: string): WeatherBloc
     const middle = hours[Math.floor(hours.length / 2)]
     blocks.push({
       label: date === today || slot === 0 ? blockNames[slot] : `Tomorrow ${blockNames[slot].toLowerCase()}`,
-      range: `${clockLabel(first.time)} – ${clockLabel(`${date}T${String(endHour).padStart(2, '0')}:00`)}`,
+      range: `${clockLabel(first.time)}–${clockLabel(`${date}T${String(endHour).padStart(2, '0')}:00`)}`,
       low: Math.min(...temperatures),
       high: Math.max(...temperatures),
       feels_low: Math.min(...feels),
@@ -133,12 +134,9 @@ export function today(forecast: Forecast, date: string): DailyWeather | undefine
   return forecast.days.find((day) => day.date === date)
 }
 
-/** '2026-12-12T15:00' → '3 PM'; with minutes → '7:14 AM'. */
-export function clockLabel(wallTime: string, withMinutes = false) {
-  const hour = Number(wallTime.slice(11, 13))
-  const minutes = wallTime.slice(14, 16)
-  const suffix = hour < 12 ? 'AM' : 'PM'
-  return `${hour % 12 || 12}${withMinutes ? `:${minutes}` : ''} ${suffix}`
+/** '2026-12-12T15:00' → '15:00'; '2026-12-12T07:14' → '07:14' (24-hour time). */
+export function clockLabel(value: string) {
+  return clockTime(value)
 }
 
 export function isDaytime(forecast: Forecast, wallTime: string) {

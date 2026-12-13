@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { formatTime } from '@/lib/time-format'
 
 /** Live clock with seconds. Re-renders on each second boundary so it ticks in step with the device clock. */
 export function HeaderClock({ timeZone, className }: { timeZone?: string; className?: string }) {
@@ -14,7 +15,7 @@ export function HeaderClock({ timeZone, className }: { timeZone?: string; classN
     return () => window.clearTimeout(timer)
   }, [])
 
-  const time = new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', second: '2-digit', timeZone }).format(now)
+  const time = formatTime(now, timeZone, { seconds: true })
   const date = new Intl.DateTimeFormat(undefined, { weekday: 'short', month: 'short', day: 'numeric', timeZone }).format(now)
   return (
     <div className={className}>

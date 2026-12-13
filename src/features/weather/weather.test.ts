@@ -36,10 +36,10 @@ describe('weather display helpers', () => {
   it('splits the next 24 hours into clock-aligned 6-hour blocks starting now', () => {
     const blocks = sixHourBlocks(forecast, '2026-12-12T14:35')
     expect(blocks.map(({ label, range }) => [label, range])).toEqual([
-      ['Afternoon', '2 PM – 6 PM'],
-      ['Evening', '6 PM – 12 AM'],
-      ['Overnight', '12 AM – 6 AM'],
-      ['Tomorrow morning', '6 AM – 12 PM'],
+      ['Afternoon', '14:00–18:00'],
+      ['Evening', '18:00–00:00'],
+      ['Overnight', '00:00–06:00'],
+      ['Tomorrow morning', '06:00–12:00'],
     ])
     // Temperatures equal the hour index in the fixture; feels-like falls back to temperature when missing.
     expect(blocks[0]).toMatchObject({ low: 14, high: 17, feels_low: 14, feels_high: 17, precip_chance: 5, is_day: true })
@@ -58,9 +58,9 @@ describe('weather display helpers', () => {
   })
 
   it('formats clock times and daylight', () => {
-    expect(clockLabel('2026-12-12T00:00')).toBe('12 AM')
-    expect(clockLabel('2026-12-12T15:00')).toBe('3 PM')
-    expect(clockLabel('2026-12-12T07:16', true)).toBe('7:16 AM')
+    expect(clockLabel('2026-12-12T00:00')).toBe('00:00')
+    expect(clockLabel('2026-12-12T15:00')).toBe('15:00')
+    expect(clockLabel('2026-12-12T07:16')).toBe('07:16')
     expect(isDaytime(forecast, '2026-12-12T12:00')).toBe(true)
     expect(isDaytime(forecast, '2026-12-12T18:00')).toBe(false)
   })

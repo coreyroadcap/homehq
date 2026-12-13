@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { cn } from '@/lib/utils'
+import { formatDateTime } from '@/lib/time-format'
 import { dateLabel } from '@/features/calendar/calendar'
 import { useHousehold, useMembers, type Household, type Member } from '@/features/household/household'
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
@@ -469,7 +470,7 @@ function TaskDetail({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: T
 
       {task.status === 'done' && task.completed_at && (
         <p className="text-sm text-muted-foreground">
-          Done {new Date(task.completed_at).toLocaleString(undefined, { weekday: 'short', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })}
+          Done {formatDateTime(new Date(task.completed_at))}
           {task.completed_by && ` by ${nameFromEmail(task.completed_by)}`}
         </p>
       )}
