@@ -9,6 +9,8 @@ import { usePhoneLayout } from '@/lib/use-media-query'
 import { useHousehold, useMembers, type Household, type Member } from '@/features/household/household'
 import { CalendarEventLink } from './event-link'
 import { EventEditor } from './event-editor'
+import { HolidayEntry } from './holiday-entry'
+import { holidayLabel, holidaysBetween, type Holiday } from '@shared/holidays'
 import { addDays, dateLabel, eventOccurrences, monthWindow, occurrenceIdentity, useCalendarEvents, type Occurrence } from './calendar'
 
 const weekdayLabels = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -53,6 +55,8 @@ function HouseholdCalendar({ household }: { household: Household }) {
     try { localStorage.setItem(phoneViewKey, view) } catch { /* private mode: the choice lasts for this visit */ }
   }
   const entriesOn = (day: string) => occurrences.filter(({ firstDay, endDay }) => firstDay <= day && day < endDay)
+  const holidays = holidaysBetween(from, to)
+  const holidaysOn = (day: string) => holidays.filter(({ date }) => date === day)
 
   function goTo(newMonth: string) {
     setParams({ month: newMonth })
@@ -93,9 +97,9 @@ function HouseholdCalendar({ household }: { household: Household }) {
       {events.isPending ? <Loading>Loading events…</Loading> : events.error
         ? <ErrorMessage message="Calendar events could not be loaded." retry={() => void events.refetch()} /> : phone && phoneView === 'month' ? (
           <PhoneMonthGrid days={days} month={month} today={today} selected={selected}
-            entriesOn={entriesOn} selectDay={selectDay} addEvent={addEvent} household={household} members={members.data ?? []} />
+            entriesOn={entriesOn} holidaysOn={holidaysOn} selectDay={selectDay} addEvent={addEvent} household={household} members={members.data ?? []} />
         ) : phone ? (
-          <MonthAgenda key={month} days={days.filter((day) => day.startsWith(month))} today={today} entriesOn={entriesOn}
+          <MonthAgenda key={month} days={days.filter((day) => day.startsWith(month))} today={today} entriesOn={entriesOn} holidaysOn={holidaysOn}
             addEvent={addEvent} household={household} members={members.data ?? []} />
         ) : (
           <div className="overflow-x-auto rounded-lg border border-border" tabIndex={0} role="region" aria-label="Monthly calendar">
@@ -108,14 +112,16 @@ function HouseholdCalendar({ household }: { household: Household }) {
                   <tr key={days[index * 7]}>
                     {days.slice(index * 7, index * 7 + 7).map((day) => {
                       const entries = entriesOn(day)
+                      const dayHolidays = holidaysOn(day)
                       return (
                         <td key={day} className="h-27 border-b border-r border-border p-2 align-top last:border-r-0">
                           <button type="button"
-                            className={`mb-1 flex min-h-11 min-w-11 items-start rounded-md text-sm font-medium hover:bg-muted ${entries.length ? '' : 'min-h-20 w-full'}`}
+                            className={`mb-1 flex min-h-11 min-w-11 items-start rounded-md text-sm font-medium hover:bg-muted ${entries.length || dayHolidays.length ? '' : 'min-h-20 w-full'}`}
                             aria-current={day === today ? 'date' : undefined} aria-label={`Add event on ${dateLabel(day)}`} onClick={() => addEvent(day)}>
                             <span className={`grid size-11 place-items-center rounded-md ${day === today ? 'bg-primary text-primary-foreground' : 'text-muted-foreground'}`}>{Number(day.slice(8))}</span>
                           </button>
                           <div className="space-y-1">
+                            {dayHolidays.map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} compact />)}
                             {entries.map((occurrence) => (
                             <CalendarEventLink key={occurrenceIdentity(occurrence)} occurrence={occurrence}
                               day={day} household={household} members={members.data ?? []} />
@@ -141,8 +147,8 @@ function HouseholdCalendar({ household }: { household: Household }) {
 }
 
 /** Phone layout: the month as a list of days, starting at today when viewing the current month. */
-function MonthAgenda({ days, today, entriesOn, addEvent, household, members }: {
-  days: string[]; today: string; entriesOn: (day: string) => Occurrence[]; addEvent: (day: string) => void
+function MonthAgenda({ days, today, entriesOn, holidaysOn, addEvent, household, members }: {
+  days: string[]; today: string; entriesOn: (day: string) => Occurrence[]; holidaysOn: (day: string) => Holiday[]; addEvent: (day: string) => void
   household: Household; members: Member[]
 }) {
   const startsAtToday = days.includes(today) && days[0] !== today
@@ -156,19 +162,21 @@ function MonthAgenda({ days, today, entriesOn, addEvent, household, members }: {
       <ol className="divide-y divide-border overflow-hidden rounded-lg border border-border">
         {shown.map((day) => {
           const entries = entriesOn(day)
+          const dayHolidays = holidaysOn(day)
           const isToday = day === today
           return (
             <li key={day} className={`flex gap-3 p-2 ${isToday ? 'bg-card' : ''}`} aria-current={isToday ? 'date' : undefined}>
               <button type="button" aria-label={`Add event on ${dateLabel(day)}`} onClick={() => addEvent(day)}
-                className={`flex w-12 shrink-0 flex-col items-center justify-center rounded-md py-1 leading-tight hover:bg-muted ${isToday ? 'bg-primary text-primary-foreground hover:bg-primary' : ''} ${entries.length ? 'min-h-14' : 'min-h-11'}`}>
+                className={`flex w-12 shrink-0 flex-col items-center justify-center rounded-md py-1 leading-tight hover:bg-muted ${isToday ? 'bg-primary text-primary-foreground hover:bg-primary' : ''} ${entries.length || dayHolidays.length ? 'min-h-14' : 'min-h-11'}`}>
                 <span className={`text-xs ${isToday ? '' : 'text-muted-foreground'}`}>{dateLabel(day, { weekday: 'short' })}</span>
                 <span className="text-lg font-semibold tabular-nums">{Number(day.slice(8))}</span>
               </button>
               <div className="min-w-0 flex-1 space-y-1 self-center">
+                {dayHolidays.map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} />)}
                 {entries.length ? entries.map((occurrence) => (
                   <CalendarEventLink key={occurrenceIdentity(occurrence)} occurrence={occurrence}
                     day={day} household={household} members={members} />
-                )) : <p className="text-sm text-muted-foreground">{isToday ? 'Nothing scheduled today' : ''}</p>}
+                )) : dayHolidays.length ? null : <p className="text-sm text-muted-foreground">{isToday ? 'Nothing scheduled today' : ''}</p>}
               </div>
             </li>
           )
@@ -201,12 +209,14 @@ function PhoneViewToggle({ view, onChange }: { view: PhoneView; onChange: (view:
  * Phone layout: a compact month grid with a colored dot per event (up to three), and the picked day's events below.
  * Tapping a day picks it; the add button under the grid adds to that day.
  */
-function PhoneMonthGrid({ days, month, today, selected, entriesOn, selectDay, addEvent, household, members }: {
+function PhoneMonthGrid({ days, month, today, selected, entriesOn, holidaysOn, selectDay, addEvent, household, members }: {
   days: string[]; month: string; today: string; selected: string | null; entriesOn: (day: string) => Occurrence[]
+  holidaysOn: (day: string) => Holiday[]
   selectDay: (day: string) => void; addEvent: (day: string) => void; household: Household; members: Member[]
 }) {
   const picked = selected && days.includes(selected) ? selected : today.startsWith(month) ? today : `${month}-01`
   const entries = entriesOn(picked)
+  const pickedHolidays = holidaysOn(picked)
   return (
     <div className="space-y-4">
       <div role="grid" aria-label="Monthly calendar" className="rounded-lg border border-border p-1">
@@ -219,23 +229,25 @@ function PhoneMonthGrid({ days, month, today, selected, entriesOn, selectDay, ad
           <div role="row" key={days[week * 7]} className="grid grid-cols-7">
             {days.slice(week * 7, week * 7 + 7).map((day) => {
               const dayEntries = entriesOn(day)
+              const holiday = holidaysOn(day)[0]
               const inMonth = day.startsWith(month)
               const isPicked = day === picked
               const isToday = day === today
               return (
                 <div role="gridcell" key={day} aria-selected={isPicked}>
                   <button type="button" onClick={() => selectDay(day)} aria-current={isToday ? 'date' : undefined}
-                    aria-label={`${dateLabel(day)}${dayEntries.length ? `, ${dayEntries.length} ${dayEntries.length === 1 ? 'event' : 'events'}` : ''}`}
+                    aria-label={`${dateLabel(day)}${holiday ? `, ${holidayLabel(holiday)}` : ''}${dayEntries.length ? `, ${dayEntries.length} ${dayEntries.length === 1 ? 'event' : 'events'}` : ''}`}
                     className={cn('flex h-11 w-full flex-col items-center justify-start gap-0.5 rounded-md pt-1',
                       isPicked ? 'bg-primary text-primary-foreground' : 'hover:bg-muted', !inMonth && !isPicked && 'text-muted-foreground/60')}>
                     <span className={cn('grid size-6 place-items-center rounded-full text-sm tabular-nums',
                       isToday && !isPicked && 'font-bold text-primary ring-2 ring-primary', isToday && 'font-bold')}>{Number(day.slice(8))}</span>
                     <span className="flex h-1.5 items-center gap-0.5" aria-hidden="true">
-                      {dayEntries.slice(0, 3).map((occurrence) => (
+                      {holiday && <span className="text-[0.5625rem] leading-none" title={holidayLabel(holiday)}>★</span>}
+                      {dayEntries.slice(0, holiday ? 2 : 3).map((occurrence) => (
                         <span key={occurrenceIdentity(occurrence)} className={cn('size-1.5 rounded-full', isPicked && 'ring-1 ring-primary-foreground')}
                           style={{ backgroundColor: occurrence.event.color ?? household.event_color }} />
                       ))}
-                      {dayEntries.length > 3 && <span className="text-[0.5625rem] leading-none font-semibold">+</span>}
+                      {dayEntries.length > (holiday ? 2 : 3) && <span className="text-[0.5625rem] leading-none font-semibold">+</span>}
                     </span>
                   </button>
                 </div>
@@ -251,9 +263,10 @@ function PhoneMonthGrid({ days, month, today, selected, entriesOn, selectDay, ad
           </h3>
           <button type="button" className="secondary" onClick={() => addEvent(picked)}>Add</button>
         </div>
+        {pickedHolidays.map((holiday) => <HolidayEntry key={holiday.name} holiday={holiday} />)}
         {entries.length ? entries.map((occurrence) => (
           <CalendarEventLink key={occurrenceIdentity(occurrence)} occurrence={occurrence} day={picked} household={household} members={members} />
-        )) : <p className="rounded border border-dashed border-border px-2 py-3 text-sm text-muted-foreground">Nothing scheduled.</p>}
+        )) : pickedHolidays.length ? null : <p className="rounded border border-dashed border-border px-2 py-3 text-sm text-muted-foreground">Nothing scheduled.</p>}
       </section>
     </div>
   )
