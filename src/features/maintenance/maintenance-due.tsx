@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { Link } from 'react-router'
-import { dueInWeek, type MaintenanceItem } from '@shared/maintenance'
+import { dueInWeek, meterMap, type MaintenanceItem } from '@shared/maintenance'
 import { sundayOf } from '@shared/tasks'
 import { ItemRow } from './item-row'
 import { useMaintenance, useMaintenanceAction } from './maintenance'
@@ -17,7 +17,7 @@ export function MaintenanceDue({ householdId, today, week = sundayOf(today), var
   const list = useMemo(() => {
     const data = query.data
     if (!data) return []
-    const due = dueInWeek(data.items, week, today)
+    const due = dueInWeek(data.items, week, today, meterMap(data))
     const doneToday = week === sundayOf(today)
       ? data.items.filter((i) => i.last_done === today && !due.includes(i)) : []
     return [...due, ...doneToday] as MaintenanceItem[]

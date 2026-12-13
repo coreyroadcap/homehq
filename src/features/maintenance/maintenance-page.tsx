@@ -1,5 +1,5 @@
 import { useId, useState, type ComponentProps, type FormEvent } from 'react'
-import { Link } from 'react-router'
+import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { cn } from '@/lib/utils'
@@ -8,11 +8,13 @@ import { useHousehold, useMembers, type Household, type Member } from '@/feature
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
 import { useToday } from '@/features/tasks/tasks'
 import {
-  dueState, dueThisWeek, intervalDays, intervalUnits, spreadDueDates,
-  type Cadence, type IntervalUnit, type ItemInput, type MaintenanceData, type MaintenanceGroup, type MaintenanceItem,
+  combinedState, currentMeter, dueThisWeek, intervalDays, intervalUnits, meterMap, meterUnits, readinessOptions,
+  spreadDueDates, type Cadence, type IntervalUnit, type ItemInput, type MaintenanceData, type MaintenanceGroup,
+  type MaintenanceItem, type MaintenancePart, type Readiness,
 } from '@shared/maintenance'
 import { addDays } from '@shared/tasks'
 import { ItemRow } from './item-row'
+import { AssetsView } from './assets-view'
 import { lastDoneLabel, useMaintenance, useMaintenanceAction, type MaintenanceAction } from './maintenance'
 
 export function MaintenancePage() {
@@ -21,7 +23,7 @@ export function MaintenancePage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold sm:text-3xl">Maintenance</h1>
-        <p className="text-muted-foreground">Routines that repeat, like filters or cleaning each bathroom. Check things off as you go so nothing piles up.</p>
+        <p className="text-muted-foreground">Routines that repeat, like filters or cleaning each bathroom, and the things in and around the house they look after.</p>
       </header>
       {household.isPending ? <Loading>Loading the household…</Loading>
         : household.error ? <ErrorMessage message={`The household could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
@@ -32,7 +34,7 @@ export function MaintenancePage() {
   )
 }
 
-interface Ctx {
+export interface Ctx {
   data: MaintenanceData
   today: string
   members: Member[]
@@ -41,7 +43,7 @@ interface Ctx {
   setOpen: (id: string | null) => void
 }
 
-const Secondary = ({ className, ...props }: ComponentProps<'button'>) =>
+export const Secondary = ({ className, ...props }: ComponentProps<'button'>) =>
   <button type="button" className={cn('secondary', className)} {...props} />
 
 function Maintenance({ household }: { household: Household }) {
@@ -51,6 +53,8 @@ function Maintenance({ household }: { household: Household }) {
   const today = useToday(household.time_zone)
   const [open, setOpen] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
+  const [params, setParams] = useSearchParams()
+  const view = params.get('view') === 'assets' ? 'assets' : 'routines'
 
   if (query.isPending) return <Loading>Loading maintenance…</Loading>
   if (query.error) return <ErrorMessage message={`Maintenance could not be loaded. ${query.error.message}`} retry={() => void query.refetch()} />
@@ -61,11 +65,37 @@ function Maintenance({ household }: { household: Household }) {
     members: (members.data ?? []).filter((m) => m.active),
     run: (next, done) => action.mutate(next, done ? { onSuccess: done } : undefined),
   }
-  const due = dueThisWeek(data.items, today)
-  const overdue = due.filter((i) => dueState(i, today) === 'overdue').length
+  const meters = meterMap(data)
+  const meterOf = (i: MaintenanceItem) => (i.asset_id ? meters.get(i.asset_id) ?? null : null)
+  const due = dueThisWeek(data.items, today, meters)
+  const overdue = due.filter((i) => combinedState(i, today, meterOf(i)) === 'overdue').length
+
+  const tabs = (
+    <div role="tablist" aria-label="Maintenance view" className="grid grid-cols-2 rounded-lg border border-border bg-muted p-1 sm:max-w-sm">
+      {(['routines', 'assets'] as const).map((tab) => (
+        <button key={tab} type="button" role="tab" aria-selected={view === tab}
+          className={cn('min-h-11 rounded-md text-sm font-medium text-muted-foreground', view === tab && 'bg-card text-foreground shadow-sm')}
+          onClick={() => setParams(tab === 'assets' ? { view: 'assets' } : {}, { replace: true })}>
+          {tab === 'routines' ? 'Routines' : `Things (${data.assets.length})`}
+        </button>
+      ))}
+    </div>
+  )
+  if (view === 'assets') return (
+    <div className="space-y-5">
+      {tabs}
+      <AssetsView ctx={ctx} />
+      {action.error && (
+        <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
+          Not saved. {action.error.message}
+        </p>
+      )}
+    </div>
+  )
 
   return (
     <div className="space-y-5">
+      {tabs}
       <div className="flex flex-wrap items-center gap-3">
         <p className="flex-1 text-sm text-muted-foreground">
           {due.length ? `${due.length} due by Saturday${overdue ? `, ${overdue} overdue` : ''}.` : 'Nothing due this week.'}
@@ -95,8 +125,10 @@ function RoutineCard({ ctx, group }: { ctx: Ctx; group: MaintenanceGroup }) {
   const [editing, setEditing] = useState(false)
   const [spreading, setSpreading] = useState(false)
   if (editing) return <RoutineEditor ctx={ctx} group={group} onDone={() => setEditing(false)} />
-  const overdue = items.filter((i) => dueState(i, ctx.today) === 'overdue').length
-  const soon = items.filter((i) => ['today', 'soon'].includes(dueState(i, ctx.today))).length
+  const meters = meterMap(ctx.data)
+  const state = (i: MaintenanceItem) => combinedState(i, ctx.today, i.asset_id ? meters.get(i.asset_id) ?? null : null)
+  const overdue = items.filter((i) => state(i) === 'overdue').length
+  const soon = items.filter((i) => ['today', 'soon'].includes(state(i))).length
   const summary = [overdue && `${overdue} overdue`, soon && `${soon} due soon`].filter(Boolean).join(' · ')
   const start = addDays(ctx.today, 1)
   const spreadPreview = spreadDueDates(items, start)
@@ -190,7 +222,7 @@ function RoutineEditor({ ctx, group, onDone }: { ctx: Ctx; group?: MaintenanceGr
   )
 }
 
-function IntervalFields({ count, unit, onCount, onUnit, idPrefix }: {
+export function IntervalFields({ count, unit, onCount, onUnit, idPrefix }: {
   count: string; unit: IntervalUnit; onCount: (v: string) => void; onUnit: (v: IntervalUnit) => void; idPrefix: string
 }) {
   return (
@@ -283,6 +315,7 @@ function ItemDetail({ ctx, item }: { ctx: Ctx; item: MaintenanceItem }) {
           </ul>
         ) : <p className="text-sm text-muted-foreground">Nothing logged yet.</p>}
       </section>
+      <Parts ctx={ctx} item={item} />
       {logging && <LogForm ctx={ctx} item={item} onDone={() => setLogging(false)} />}
       {editing && <ItemEditor ctx={ctx} item={item} onDone={() => setEditing(false)} />}
       {!logging && !editing && (
@@ -299,12 +332,19 @@ function LogForm({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; onDon
   const [day, setDay] = useState(ctx.today)
   const [who, setWho] = useState('')
   const [notes, setNotes] = useState('')
-  const ids = { day: useId(), who: useId(), notes: useId() }
+  const asset = item.asset_id ? ctx.data.assets.find((a) => a.id === item.asset_id) : undefined
+  const current = asset?.meter_unit ? currentMeter(ctx.data.readings, asset.id) : null
+  const [meter, setMeter] = useState(current === null ? '' : String(current))
+  const ids = { day: useId(), who: useId(), notes: useId(), meter: useId() }
   function submit(event: FormEvent) {
     event.preventDefault()
+    const changed = meter.trim() !== '' && Number(meter) !== current
     ctx.run({
       kind: 'complete',
-      entry: { id: crypto.randomUUID(), item_id: item.id, done_on: day, notes: notes.trim() || null, done_by_member_id: who || null },
+      entry: {
+        id: crypto.randomUUID(), item_id: item.id, done_on: day, notes: notes.trim() || null, done_by_member_id: who || null,
+        meter_value: changed ? Number(meter) : null,
+      },
     }, onDone)
   }
   return (
@@ -323,6 +363,14 @@ function LogForm({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; onDon
           </select>
         </div>
       </div>
+      {asset?.meter_unit && (
+        <div className="field">
+          <label htmlFor={ids.meter}>{asset.name} {meterUnits.find((u) => u.value === asset.meter_unit)!.label}</label>
+          <input id={ids.meter} type="number" inputMode="decimal" min={0} step="any" value={meter}
+            onChange={(e) => setMeter(e.target.value)} className="control" />
+          <span className="text-xs font-normal text-muted-foreground">A new number is also saved as a reading.</span>
+        </div>
+      )}
       <div className="field">
         <label htmlFor={ids.notes}>Notes <span className="font-normal text-muted-foreground">(optional)</span></label>
         <input id={ids.notes} maxLength={2000} value={notes} onChange={(e) => setNotes(e.target.value)} className="control" placeholder="Parts used, anything odd…" />
@@ -339,14 +387,26 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
   const [draft, setDraft] = useState<ItemInput>({
     id: item.id, group_id: item.group_id, title: item.title, notes: item.notes, interval_count: item.interval_count,
     interval_unit: item.interval_unit, cadence: item.cadence, next_due: item.next_due, last_done: item.last_done,
+    asset_id: item.asset_id, usage_interval: item.usage_interval, last_done_meter: item.last_done_meter,
   })
   const [count, setCount] = useState(String(item.interval_count))
+  const [usage, setUsage] = useState(item.usage_interval === null ? '' : String(item.usage_interval))
+  const [lastMeter, setLastMeter] = useState(item.last_done_meter === null ? '' : String(item.last_done_meter))
+  const asset = ctx.data.assets.find((a) => a.id === draft.asset_id)
+  const unit = asset?.meter_unit ? meterUnits.find((u) => u.value === asset.meter_unit)! : null
+  const assetIds = { asset: useId(), usage: useId(), lastMeter: useId() }
   const [confirm, setConfirm] = useState(false)
   const ids = { title: useId(), notes: useId(), next: useId(), last: useId(), group: useId(), interval: useId() }
   const set = (patch: Partial<ItemInput>) => setDraft((d) => ({ ...d, ...patch }))
   function submit(event: FormEvent) {
     event.preventDefault()
-    ctx.run({ kind: 'save_item', item: { ...draft, interval_count: Number(count) || 1, notes: draft.notes?.trim() || null } }, onDone)
+    ctx.run({
+      kind: 'save_item', item: {
+        ...draft, interval_count: Number(count) || 1, notes: draft.notes?.trim() || null,
+        usage_interval: unit && usage.trim() ? Number(usage) : null,
+        last_done_meter: unit && lastMeter.trim() ? Number(lastMeter) : null,
+      },
+    }, onDone)
   }
   return (
     <form onSubmit={submit} className="space-y-3 rounded-md bg-muted/50 p-3" aria-label={`Edit ${item.title}`}>
@@ -363,6 +423,28 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
           </select>
         </div>
       </div>
+      <div className="field">
+        <label htmlFor={assetIds.asset}>Looks after <span className="font-normal text-muted-foreground">(optional)</span></label>
+        <select id={assetIds.asset} value={draft.asset_id ?? ''} onChange={(e) => set({ asset_id: e.target.value || null })} className="control">
+          <option value="">Nothing in particular</option>
+          {ctx.data.assets.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
+        </select>
+      </div>
+      {unit && (
+        <div className="grid gap-3 sm:grid-cols-2">
+          <div className="field">
+            <label htmlFor={assetIds.usage}>Or every ({unit.label})</label>
+            <input id={assetIds.usage} type="number" inputMode="decimal" min={0} step="any" value={usage} placeholder="Optional"
+              onChange={(e) => setUsage(e.target.value)} className="control" />
+            <span className="text-xs font-normal text-muted-foreground">Due at the date or this much use, whichever comes first.</span>
+          </div>
+          <div className="field">
+            <label htmlFor={assetIds.lastMeter}>{unit.label[0].toUpperCase() + unit.label.slice(1)} at last service</label>
+            <input id={assetIds.lastMeter} type="number" inputMode="decimal" min={0} step="any" value={lastMeter} placeholder="Unknown"
+              onChange={(e) => setLastMeter(e.target.value)} className="control" />
+          </div>
+        </div>
+      )}
       <fieldset className="space-y-1">
         <legend className="text-sm font-medium">Next date counts from</legend>
         {([['from_done', 'When it was actually done'], ['fixed', 'A fixed schedule (doing it late doesn’t shift it)']] as [Cadence, string][]).map(([value, label]) => (
@@ -403,3 +485,94 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
     </form>
   )
 }
+
+const readinessStyle: Record<Readiness, string> = {
+  not_sure: 'border-primary bg-muted text-foreground',
+  on_hand: 'border-emerald-600 bg-emerald-50 text-emerald-950 dark:bg-emerald-950 dark:text-emerald-50',
+  need_to_buy: 'border-amber-500 bg-amber-50 text-amber-950 dark:bg-amber-950 dark:text-amber-50',
+}
+
+/** Supplies for one item, each marked On hand / Need to buy / Not sure. Missing parts never block logging it. */
+function Parts({ ctx, item }: { ctx: Ctx; item: MaintenanceItem }) {
+  const parts = ctx.data.parts.filter((p) => p.item_id === item.id)
+  const [adding, setAdding] = useState(false)
+  return (
+    <section className="space-y-2" aria-label={`Parts for ${item.title}`}>
+      <h3 className="text-sm font-semibold">Parts and supplies</h3>
+      {parts.length ? (
+        <ul className="space-y-2">
+          {parts.map((part) => <PartRow key={part.id} ctx={ctx} part={part} />)}
+        </ul>
+      ) : !adding && <p className="text-sm text-muted-foreground">None listed. Add the exact filter, oil or part so you buy the right one.</p>}
+      {adding ? <PartForm ctx={ctx} item={item} onDone={() => setAdding(false)} />
+        : <button type="button" className="min-h-11 text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => setAdding(true)}>+ Add a part</button>}
+      {parts.length > 0 && <p className="text-xs text-muted-foreground">Logging the job sets these back to Not sure for next time.</p>}
+    </section>
+  )
+}
+
+function PartRow({ ctx, part }: { ctx: Ctx; part: MaintenancePart }) {
+  const [editing, setEditing] = useState(false)
+  if (editing) return <li><PartForm ctx={ctx} part={part} onDone={() => setEditing(false)} /></li>
+  return (
+    <li className="space-y-1.5 rounded-md border border-border p-2">
+      <div className="flex items-start gap-2">
+        <button type="button" className="min-h-9 min-w-0 flex-1 text-left text-sm" onClick={() => setEditing(true)}>
+          <span className="font-medium"><span className="sr-only">Edit </span>{part.name}</span>
+          {part.spec && <span className="block text-muted-foreground">{part.spec}</span>}
+        </button>
+        {part.link && <a href={part.link} target="_blank" rel="noreferrer" className="min-h-9 shrink-0 px-1 pt-1 text-xs font-medium text-primary underline">Link</a>}
+      </div>
+      <div className="grid grid-cols-3 gap-1" role="radiogroup" aria-label={`${part.name} readiness`}>
+        {readinessOptions.map((r) => (
+          <button key={r.value} type="button" role="radio" aria-checked={part.readiness === r.value}
+            className={cn('min-h-9 rounded-md border px-1 text-xs font-medium', part.readiness === r.value ? readinessStyle[r.value] : 'border-input bg-background text-muted-foreground')}
+            onClick={() => ctx.run({ kind: 'save_part', part: { ...part, readiness: r.value } })}>
+            {r.label}
+          </button>
+        ))}
+      </div>
+    </li>
+  )
+}
+
+function PartForm({ ctx, item, part, onDone }: { ctx: Ctx; item?: MaintenanceItem; part?: MaintenancePart; onDone: () => void }) {
+  const [name, setName] = useState(part?.name ?? '')
+  const [spec, setSpec] = useState(part?.spec ?? '')
+  const [link, setLink] = useState(part?.link ?? '')
+  const ids = { name: useId(), spec: useId(), link: useId() }
+  function submit(event: FormEvent) {
+    event.preventDefault()
+    ctx.run({
+      kind: 'save_part', part: {
+        id: part?.id ?? crypto.randomUUID(), item_id: part?.item_id ?? item!.id, name: name.trim(),
+        spec: spec.trim() || null, link: link.trim() || null, readiness: part?.readiness ?? 'not_sure',
+      },
+    }, onDone)
+  }
+  return (
+    <form onSubmit={submit} className="space-y-3 rounded-md border border-dashed border-border p-3" aria-label={part ? `Edit ${part.name}` : 'New part'}>
+      <div className="field">
+        <label htmlFor={ids.name}>Part</label>
+        <input id={ids.name} required autoFocus maxLength={120} value={name} placeholder="Oil filter, 20x25x1 filter…" onChange={(e) => setName(e.target.value)} className="control" />
+      </div>
+      <div className="field">
+        <label htmlFor={ids.spec}>Exact spec <span className="font-normal text-muted-foreground">(optional)</span></label>
+        <input id={ids.spec} maxLength={200} value={spec} placeholder="Part number, size, weight…" onChange={(e) => setSpec(e.target.value)} className="control" />
+      </div>
+      <div className="field">
+        <label htmlFor={ids.link}>Link <span className="font-normal text-muted-foreground">(optional)</span></label>
+        <input id={ids.link} type="url" inputMode="url" maxLength={500} value={link} placeholder="https://" onChange={(e) => setLink(e.target.value)} className="control" />
+      </div>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button type="submit" disabled={!name.trim()}>Save</Button>
+        <Secondary onClick={onDone}>Cancel</Secondary>
+        {part && (
+          <Button type="button" className="ml-auto bg-transparent text-red-700 hover:bg-muted dark:text-red-300"
+            onClick={() => ctx.run({ kind: 'delete_part', id: part.id }, onDone)}>Remove</Button>
+        )}
+      </div>
+    </form>
+  )
+}
+
