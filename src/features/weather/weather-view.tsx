@@ -1,3 +1,4 @@
+import { formatTime } from '@/lib/time-format'
 import { useEffect } from 'react'
 import { Link, useLocation } from 'react-router'
 import { Button } from '@/components/ui/button'
@@ -9,7 +10,7 @@ import {
 } from './weather'
 
 function Updated({ forecast, timeZone }: { forecast: Forecast; timeZone: string }) {
-  const time = new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone }).format(new Date(forecast.fetched_at))
+  const time = formatTime(new Date(forecast.fetched_at), timeZone)
   return (
     <p className="text-xs text-muted-foreground">
       {forecast.location_name} · Updated {time}
@@ -169,7 +170,7 @@ function DayCard({ forecast, day }: { forecast: Forecast; day: DailyWeather }) {
         <Detail label="Feels like">{day.feels_high}° / {day.feels_low}°</Detail>
         <Detail label="Wind">{day.wind_max} mph {compassDirection(day.wind_direction)}, gusts {day.gust_max}</Detail>
         <Detail label="UV index">{day.uv_max}</Detail>
-        {day.sunrise && day.sunset && <Detail label="Sunrise / sunset">{clockLabel(day.sunrise, true)} / {clockLabel(day.sunset, true)}</Detail>}
+        {day.sunrise && day.sunset && <Detail label="Sunrise / sunset">{clockLabel(day.sunrise)} / {clockLabel(day.sunset)}</Detail>}
       </dl>
     </section>
   )
@@ -201,7 +202,7 @@ export function WeatherForecast({ householdId, timeZone, localNow }: { household
               <Detail label="Precipitation">{precipitationText(todayForecast)}</Detail>
               <Detail label="Humidity">{forecast.current.humidity}%</Detail>
               <Detail label="UV index">{todayForecast.uv_max}</Detail>
-              <Detail label="Sunrise / sunset">{clockLabel(todayForecast.sunrise, true)} / {clockLabel(todayForecast.sunset, true)}</Detail>
+              <Detail label="Sunrise / sunset">{clockLabel(todayForecast.sunrise)} / {clockLabel(todayForecast.sunset)}</Detail>
             </dl>}
             <Updated forecast={forecast} timeZone={timeZone} />
           </section>

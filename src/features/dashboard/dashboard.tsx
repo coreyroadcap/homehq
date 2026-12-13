@@ -1,3 +1,4 @@
+import { formatTime } from '@/lib/time-format'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router'
 import { Temporal } from '@js-temporal/polyfill'
@@ -55,7 +56,7 @@ export function Dashboard({ household }: { household: Household }) {
         </div>
         <div>
           <time dateTime={instant.toString()} className="block text-2xl font-semibold tabular-nums sm:text-3xl">
-            {new Intl.DateTimeFormat(undefined, { timeStyle: 'short', timeZone: household.time_zone }).format(instant.epochMilliseconds)}
+            {formatTime(instant.epochMilliseconds, household.time_zone)}
           </time>
           <p className="text-sm text-muted-foreground">{dateLabel(today)}</p>
         </div>

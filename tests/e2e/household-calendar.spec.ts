@@ -42,7 +42,7 @@ test('resumes setup, edits the calendar, and restores the default profile after 
   await expect(editor).not.toBeVisible()
   const march8 = page.getByRole('cell').filter({ has: page.getByRole('button', { name: 'Add event on Sunday, March 8, 2026' }) })
   const breakfast = march8.getByRole('link', { name: /Family breakfast/ })
-  await expect(breakfast).toContainText('9:00 AM')
+  await expect(breakfast).toContainText('09:00')
   await expect(breakfast).toContainText('Baby')
   await breakfast.click()
   await editor.getByLabel('Title').fill('Breakfast with guests')

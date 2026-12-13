@@ -22,7 +22,7 @@ function useLocalNow(timeZone: string) {
 }
 
 /**
- * Phone header weather: the current temperature at a glance. Tapping it opens a short forecast for dressing the kids
+ * Phone header weather: the condition icon stacked over the current temperature, to save room. Tapping it opens a short forecast for dressing the kids
  * (now, the next 24 hours in four blocks, the next three days) with links to the full forecast pages.
  */
 export function HeaderWeather({ householdId, timeZone }: { householdId: string; timeZone: string }) {
@@ -56,18 +56,14 @@ export function HeaderWeather({ householdId, timeZone }: { householdId: string; 
   const forecast = weather.data.forecast
   const { current } = forecast
   const condition = describeWeather(current.code, current.is_day)
-  const day = today(forecast, localNow.slice(0, 10))
   return (
     <div ref={rootRef}>
       <button type="button" aria-expanded={open} aria-controls={panelId}
         aria-label={`Weather: ${current.temperature}°, ${condition.label}. Show forecast`}
         onClick={() => setOpen(!open)}
-        className={`flex min-h-11 shrink-0 items-center gap-1 rounded-lg px-1.5 ${open ? 'bg-muted' : 'hover:bg-muted'}`}>
-        <span className="text-xl leading-none min-[380px]:text-2xl" aria-hidden="true">{condition.icon}</span>
-        <span className="text-left leading-tight" aria-hidden="true">
-          <span className="block text-base font-semibold tabular-nums min-[380px]:text-lg">{current.temperature}°</span>
-          {day && <span className="block text-xs whitespace-nowrap text-muted-foreground tabular-nums">{day.high}°/{day.low}°</span>}
-        </span>
+        className={`flex min-h-11 shrink-0 flex-col items-center justify-center rounded-lg px-1.5 leading-none ${open ? 'bg-muted' : 'hover:bg-muted'}`}>
+        <span className="text-lg leading-none" aria-hidden="true">{condition.icon}</span>
+        <span className="text-sm leading-tight font-semibold tabular-nums" aria-hidden="true">{current.temperature}°</span>
       </button>
       {open && <WeatherPanel id={panelId} forecast={forecast} localNow={localNow} />}
     </div>

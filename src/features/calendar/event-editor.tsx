@@ -3,6 +3,7 @@ import { Temporal } from '@js-temporal/polyfill'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorMessage } from '@/components/ui/async-state'
 import { apiRpc } from '@/lib/api'
+import { clockTime } from '@/lib/time-format'
 import { activeProfile, useDevice, type Household, type Member } from '@/features/household/household'
 import {
   buildRule, dayNames, defaultRepeat, monthlyLabel, monthlyModes, parseRule, repeatLabel, repeatSummary, untilFromStop,
@@ -95,8 +96,7 @@ function dayText(date: string) {
 
 function timeText(time: string) {
   if (!/^\d\d:\d\d/.test(time)) return 'Pick a time'
-  return new Intl.DateTimeFormat(undefined, { hour: 'numeric', minute: '2-digit', timeZone: 'UTC' })
-    .format(new Date(`2000-01-01T${time.slice(0, 5)}:00Z`))
+  return clockTime(time)
 }
 
 function openPicker(input: HTMLInputElement) {
