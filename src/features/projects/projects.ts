@@ -33,6 +33,8 @@ export function useDeleteProject(householdId: string) {
     onSuccess: (_, id) => {
       client.setQueryData<HouseProject[]>(projectsKey(householdId), (list) =>
         list?.filter((p) => p.id !== id).map((p) => ({ ...p, depends_on: p.depends_on.filter((d) => d !== id) })))
+      // Its tasks stay but leave the project.
+      void client.invalidateQueries({ queryKey: ['tasks', householdId] })
     },
   })
 }

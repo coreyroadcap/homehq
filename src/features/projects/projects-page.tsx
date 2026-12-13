@@ -3,8 +3,11 @@ import { Link, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { cn } from '@/lib/utils'
-import { useHousehold } from '@/features/household/household'
+import { useHousehold, useMembers, type Household } from '@/features/household/household'
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
+import { buildBoard, dueLabel, useTaskAction, useTasks, useToday } from '@/features/tasks/tasks'
+import { TaskList, type Ctx } from '@/features/tasks/tasks-page'
+import { projectProgress, type Task } from '@shared/tasks'
 import {
   parseTarget, priorities, seasons, statuses, targetLabel, wouldCreateCycle,
   type HouseProject, type Priority, type ProjectInput, type Season, type Status,
@@ -19,19 +22,37 @@ export function ProjectsPage() {
     <div className="mx-auto max-w-3xl space-y-6">
       <header className="space-y-1">
         <h1 className="text-2xl font-semibold sm:text-3xl">House projects</h1>
-        <p className="text-muted-foreground">The bigger jobs on the house: what must get done, what’s optional, and what order they go in.</p>
+        <p className="text-muted-foreground">The bigger jobs on the house: what must get done, what order they go in, and the tasks inside each one.</p>
       </header>
       {household.isPending ? <Loading>Loading the household…</Loading>
         : household.error ? <ErrorMessage message={`The household could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
           : household.data?.setup_step !== 4 ? (
             <p>Finish <Link className="font-medium text-primary underline" to="/settings">household setup</Link> first.</p>
-          ) : <Projects householdId={household.data.id} />}
+          ) : <Projects household={household.data} />}
     </div>
   )
 }
 
-function Projects({ householdId }: { householdId: string }) {
+/** Task rows inside project cards, sharing one open row and the household's task list. */
+function useProjectTasks(household: Household, projects: HouseProject[]) {
+  const tasks = useTasks(household.id)
+  const members = useMembers(household.id)
+  const action = useTaskAction(household.id)
+  const today = useToday(household.time_zone)
+  const [open, setOpen] = useState<string | null>(null)
+  const board = useMemo(() => buildBoard(tasks.data?.tasks ?? [], today), [tasks.data, today])
+  const ctx: Ctx = {
+    board, projects, today, open, setOpen, inProject: true,
+    adults: (members.data ?? []).filter((m) => m.active && m.member_type === 'adult'),
+    run: (next) => action.mutate(next),
+  }
+  return { ctx, tasks: tasks.data?.tasks ?? [], error: action.error }
+}
+
+function Projects({ household }: { household: Household }) {
+  const householdId = household.id
   const query = useProjects(householdId)
+  const projectTasks = useProjectTasks(household, query.data ?? [])
   const [params, setParams] = useSearchParams()
   const view = params.get('view') === 'timeline' ? 'timeline' : 'priority'
   const [showDone, setShowDone] = useState(false)
@@ -80,12 +101,17 @@ function Projects({ householdId }: { householdId: string }) {
               <li key={v.project.id}>
                 {editing === v.project.id
                   ? <ProjectEditor householdId={householdId} projects={projects} project={v.project} onDone={() => setEditing(null)} />
-                  : <ProjectCard householdId={householdId} view={v} showPriority={view === 'timeline'} onEdit={() => setEditing(v.project.id)} />}
+                  : <ProjectCard householdId={householdId} view={v} showPriority={view === 'timeline'} onEdit={() => setEditing(v.project.id)}
+                    ctx={projectTasks.ctx} tasks={projectTasks.tasks} />}
               </li>
             ))}
           </ul>
         </section>
       ))}
+
+      {projectTasks.error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
+        Task not saved. {projectTasks.error.message}
+      </p>}
 
       {doneCount > 0 && (
         <button type="button" className="min-h-11 text-sm font-medium text-primary underline-offset-4 hover:underline"
@@ -107,11 +133,14 @@ const statusStyle: Record<Status, string> = {
 
 const priorityLabel = (p: Priority) => priorities.find((x) => x.value === p)!.label
 
-function ProjectCard({ householdId, view, showPriority, onEdit }: {
-  householdId: string; view: ProjectView; showPriority: boolean; onEdit: () => void
+function ProjectCard({ householdId, view, showPriority, onEdit, ctx, tasks }: {
+  householdId: string; view: ProjectView; showPriority: boolean; onEdit: () => void; ctx: Ctx; tasks: Task[]
 }) {
   const { project, waitingOn, blocks } = view
   const save = useSaveProject(householdId)
+  const [showTasks, setShowTasks] = useState(false)
+  const progress = projectProgress(tasks, project.id, ctx.today)
+  const tasksId = useId()
   const status = save.isPending ? save.variables.status : project.status
   const target = targetLabel(project.target)
   const statusId = useId()
@@ -140,9 +169,74 @@ function ProjectCard({ householdId, view, showPriority, onEdit }: {
         <p className="text-sm text-muted-foreground">Do before {blocks.map((p) => p.title).join(', ')}</p>
       )}
       {project.notes && <p className="line-clamp-2 text-sm whitespace-pre-line">{project.notes}</p>}
+      <div className="space-y-1">
+        <button type="button" aria-expanded={showTasks} aria-controls={tasksId} onClick={() => setShowTasks(!showTasks)}
+          className="flex min-h-11 w-full items-center gap-2 text-left text-sm">
+          <span aria-hidden className="w-3 text-muted-foreground">{showTasks ? '▾' : '▸'}</span>
+          <span className="font-medium">{progress.total ? `${progress.done} of ${progress.total} ${progress.total === 1 ? 'task' : 'tasks'} done` : 'Tasks'}</span>
+          {progress.nextDue && project.status !== 'done' && (
+            <span className={cn('ml-auto text-xs', progress.overdue ? 'font-semibold text-red-700 dark:text-red-300' : 'text-muted-foreground')}>
+              {progress.overdue > 1 ? `${progress.overdue} overdue` : dueLabel(progress.nextDue, ctx.today)}
+            </span>
+          )}
+        </button>
+        {progress.total > 0 && (
+          <div className="h-1.5 overflow-hidden rounded-full bg-muted" role="progressbar" aria-label={`${project.title} progress`}
+            aria-valuemin={0} aria-valuemax={progress.total} aria-valuenow={progress.done}>
+            <div className="h-full rounded-full bg-primary" style={{ width: `${(progress.done / progress.total) * 100}%` }} />
+          </div>
+        )}
+        {showTasks && <div id={tasksId}><ProjectTasks ctx={ctx} tasks={tasks} project={project} /></div>}
+        {progress.total > 0 && progress.done === progress.total && project.status !== 'done' && (
+          <div className="flex flex-wrap items-center gap-2 rounded-md bg-emerald-50 px-2 py-1 text-sm text-emerald-950 dark:bg-emerald-950 dark:text-emerald-50">
+            <span className="flex-1">Every task is done.</span>
+            <button type="button" className="min-h-10 font-semibold underline" onClick={() => save.mutate({ ...toInput(project), status: 'done' })}>
+              Mark project done
+            </button>
+          </div>
+        )}
+      </div>
       {save.error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">Not saved. {save.error.message}</p>}
       {project.updated_by && <p className="text-xs text-muted-foreground">Updated by {nameFromEmail(project.updated_by)}</p>}
     </article>
+  )
+}
+
+/** Open tasks first, soonest deadline first (no deadline last), then finished ones. */
+function byDeadline(a: Task, b: Task) {
+  return Number(a.status === 'done') - Number(b.status === 'done')
+    || (a.due_date ?? '9999').localeCompare(b.due_date ?? '9999')
+    || a.created_at.localeCompare(b.created_at)
+}
+
+function ProjectTasks({ ctx, tasks, project }: { ctx: Ctx; tasks: Task[]; project: HouseProject }) {
+  const list = tasks.filter((t) => t.project_id === project.id && !t.parent_id && t.status !== 'dropped').sort(byDeadline)
+  const [title, setTitle] = useState('')
+  const [due, setDue] = useState('')
+  const ids = { title: useId(), due: useId() }
+  function add(event: FormEvent) {
+    event.preventDefault()
+    if (!title.trim()) return
+    ctx.run({ kind: 'create', task: { id: crypto.randomUUID(), title: title.trim(), project_id: project.id, due_date: due || null } })
+    setTitle('')
+  }
+  return (
+    <div className="space-y-2 pt-1">
+      {list.length > 0 ? <TaskList ctx={ctx} tasks={list} sortable={false} />
+        : <p className="text-sm text-muted-foreground">No tasks yet. Break the project into steps you can plan into a week.</p>}
+      <form onSubmit={add} className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_10rem_auto]">
+        <label htmlFor={ids.title} className="sr-only">New task for {project.title}</label>
+        <input id={ids.title} value={title} maxLength={200} placeholder="Add a task" enterKeyHint="done" autoComplete="off"
+          onChange={(e) => setTitle(e.target.value)} className="control col-span-2 sm:col-span-1" />
+        <label htmlFor={ids.due} className="sr-only">Deadline (optional)</label>
+        <input id={ids.due} type="date" value={due} onChange={(e) => setDue(e.target.value)} aria-describedby={`${ids.due}-hint`}
+          className={cn('control', !due && 'text-muted-foreground')} />
+        <Button type="submit" disabled={!title.trim()}>Add</Button>
+      </form>
+      <p id={`${ids.due}-hint`} className="text-xs text-muted-foreground">
+        Deadline is optional. New tasks wait in the backlog until you plan them into a week.
+      </p>
+    </div>
   )
 }
 

@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react'
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiRpc } from '@/lib/api'
 import { dateInTimeZone } from '@/lib/local-date'
-import { sundayOf, type NewTask, type Task, type TaskEdit, type TaskList, type TaskPlan } from '@shared/tasks'
+import { dateLabel } from '@/features/calendar/calendar'
+import { addDays, sundayOf, type NewTask, type Task, type TaskEdit, type TaskList, type TaskPlan } from '@shared/tasks'
 
 export const tasksKey = (householdId: string) => ['tasks', householdId] as const
 
@@ -54,12 +55,12 @@ function applyLocally(list: TaskList, action: TaskAction): TaskList {
     case 'create': return {
       ...list,
       tasks: [...list.tasks, {
-        household_id: '', parent_id: null, notes: null, owner_member_id: null, week_start: null, day: null,
+        household_id: '', parent_id: null, project_id: null, due_date: null, notes: null, owner_member_id: null, week_start: null, day: null,
         status: 'open', sort_order: Number.MAX_SAFE_INTEGER, completed_at: null, completed_by: null,
         created_at: now, created_by: null, updated_at: now, ...action.task,
       } as Task],
     }
-    case 'edit': return patch(action.task.id, action.task)
+    case 'edit': return patch(action.task.id, Object.fromEntries(Object.entries(action.task).filter(([, v]) => v !== undefined)))
     case 'plan': return patch(action.plan.id, { week_start: action.plan.week_start, day: action.plan.day, sort_order: Number.MAX_SAFE_INTEGER })
     case 'reorder': {
       const position = new Map(action.ids.map((id, index) => [id, index]))
@@ -131,4 +132,20 @@ export function moveTo(ids: string[], id: string, index: number) {
   const rest = ids.filter((x) => x !== id)
   rest.splice(Math.max(0, Math.min(index, rest.length)), 0, id)
   return rest
+}
+
+export function dueLabel(due: string, today: string) {
+  if (due < today) return `Overdue · ${dateLabel(due, { month: 'short', day: 'numeric' })}`
+  if (due === today) return 'Due today'
+  if (due === addDays(today, 1)) return 'Due tomorrow'
+  return `Due ${dateLabel(due, due.slice(0, 4) === today.slice(0, 4)
+    ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })}`
+}
+
+export function relativeWeek(weekStart: string, today: string) {
+  const current = sundayOf(today)
+  if (weekStart === current) return 'This week'
+  if (weekStart === addDays(current, 7)) return 'Next week'
+  if (weekStart === addDays(current, -7)) return 'Last week'
+  return null
 }
