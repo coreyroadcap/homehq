@@ -68,3 +68,7 @@ export function activeProfile(members: Member[], device?: Device | null) {
     ?? profiles.find((member) => member.member_type === 'adult')
     ?? profiles[0]
 }
+
+export async function saveMemberTabs(householdId: string, memberId: string, tabs: string[]) {
+  await apiRpc('save_member_tabs', { p_household_id: householdId, p_member_id: memberId, p_tabs: tabs })
+}

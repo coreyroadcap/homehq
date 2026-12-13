@@ -21,6 +21,8 @@ export interface Member {
   show_on_dashboard: boolean
   allow_profile_switch: boolean
   return_home_when_idle: boolean
+  /** Phone bottom tabs as comma-separated page keys (shared/nav.ts); null uses the default. */
+  tab_bar: string | null
   enable_availability: boolean
   enable_checkins: boolean
   enable_emotions: boolean

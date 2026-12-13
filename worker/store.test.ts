@@ -5,7 +5,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import type { EventInput, MemberDraft } from '../shared/schema'
 import {
   deleteCalendarEvent, getEvents, initializeHousehold, saveCalendarEvent, saveDevice, saveHouseholdMembers,
-  type Db, type Value,
+  saveMemberTabs, type Db, type Value,
 } from './store'
 
 const migrations = new URL('../migrations/', import.meta.url)
@@ -46,7 +46,7 @@ const allDay = '30000000-0000-4000-8000-000000000005'
 
 const hiddenChild: MemberDraft = {
   id: child, display_name: 'Fixture child', display_color: '#112233', member_type: 'child',
-  show_on_dashboard: false, allow_profile_switch: false, return_home_when_idle: true, active: true, enable_availability: false,
+  show_on_dashboard: false, allow_profile_switch: false, return_home_when_idle: true, tab_bar: null, active: true, enable_availability: false,
   enable_checkins: false, enable_emotions: false, enable_stickers: false, enable_rocking_chair: false,
   rocking_chair_minutes: null, sort_order: 0,
 }
@@ -87,6 +87,19 @@ describe('household and calendar store', () => {
     expect(value('select return_home_when_idle from household_members where id = ?', child)).toBe(0)
     await saveHouseholdMembers(db, home, [hiddenChild])
     expect(value('select return_home_when_idle from household_members where id = ?', child)).toBe(1)
+  })
+
+  it('saves each profile’s bottom tabs, kept when the members list is saved again', async () => {
+    expect(value('select tab_bar from household_members where id = ?', child)).toBe(null)
+    await saveMemberTabs(db, home, child, ['calendar', 'home', 'projects', 'tasks'])
+    expect(value('select tab_bar from household_members where id = ?', child)).toBe('calendar,home,projects,tasks')
+    await saveHouseholdMembers(db, home, [hiddenChild])
+    expect(value('select tab_bar from household_members where id = ?', child)).toBe('calendar,home,projects,tasks')
+    await expect(saveMemberTabs(db, home, child, ['home', 'home', 'tasks', 'weather'])).rejects.toThrow('4 different pages')
+    await expect(saveMemberTabs(db, home, child, ['home', 'tasks', 'weather'])).rejects.toThrow('4 different pages')
+    await expect(saveMemberTabs(db, home, child, ['home', 'tasks', 'weather', 'bogus'])).rejects.toThrow('4 different pages')
+    await expect(saveMemberTabs(db, otherHome, child, ['home', 'calendar', 'tasks', 'weather']))
+      .rejects.toThrow()
   })
 
   it('rejects a member that belongs to another household', async () => {

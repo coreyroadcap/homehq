@@ -8,7 +8,7 @@ import { membersKey, useMembers, type MemberDraft } from './household'
 function newMember(sortOrder: number): MemberDraft {
   return {
     id: crypto.randomUUID(), display_name: '', member_type: 'adult', display_color: '#14654c',
-    show_on_dashboard: true, allow_profile_switch: true, return_home_when_idle: true, active: true, sort_order: sortOrder,
+    show_on_dashboard: true, allow_profile_switch: true, return_home_when_idle: true, tab_bar: null, active: true, sort_order: sortOrder,
     enable_availability: false, enable_checkins: false, enable_emotions: false, enable_stickers: false,
     enable_rocking_chair: false, rocking_chair_minutes: null,
   }

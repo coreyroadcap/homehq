@@ -1,6 +1,7 @@
 // HomeHQ data operations. Ported from the Phase 2 PostgreSQL functions.
 // Each write gathers what it needs first, then applies all changes in one atomic batch.
 import { Temporal } from '@js-temporal/polyfill'
+import { tabCount, validTabs } from '../shared/nav'
 import { normalizeRule, ruleOccursAt, RuleError, stopFromUntil } from '../shared/recurrence'
 import type {
   CalendarEvent, CalendarEventRow, Device, EventInput, Household, Member, MemberDraft, Scope,
@@ -189,6 +190,16 @@ export async function saveHouseholdMembers(db: Db, householdId: string, members:
     bool(m.enable_stickers), bool(m.enable_rocking_chair), m.rocking_chair_minutes ?? null, bool(m.active),
     m.sort_order, bool(m.return_home_when_idle ?? true),
   )))
+}
+
+/** Saves the four bottom tabs a profile picked. */
+export async function saveMemberTabs(db: Db, householdId: string, memberId: string, tabs: unknown) {
+  const valid = validTabs(tabs)
+  if (!valid) throw new UserError(`Choose ${tabCount} different pages for the tab bar.`)
+  const member = await first(db, 'select 1 from household_members where id = ? and household_id = ?', memberId, householdId)
+  if (!member) throw new UserError('Choose a member of this household.')
+  await db.batch([statement('update household_members set tab_bar = ? where id = ? and household_id = ?',
+    valid.join(','), memberId, householdId)])
 }
 
 export async function advanceHouseholdSetup(db: Db, householdId: string, step: number) {

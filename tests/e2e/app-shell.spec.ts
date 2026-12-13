@@ -6,7 +6,8 @@ test('renders the shell without horizontal scrolling', async ({ page, isMobile }
   await expect(nav).toBeVisible()
   await expect(page.getByRole('main').getByRole('heading', { name: 'Home' })).toBeVisible()
 
-  const settings = nav.getByRole('link', { name: 'Settings' })
+  // Phones keep Settings under More unless a profile puts it on the tab bar.
+  const settings = nav.getByRole('link', { name: isMobile ? 'More' : 'Settings' })
   const bounds = await settings.boundingBox()
   expect(bounds?.height).toBeGreaterThanOrEqual(44)
   if (isMobile) {
@@ -17,6 +18,7 @@ test('renders the shell without horizontal scrolling', async ({ page, isMobile }
   expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true)
 
   await settings.click()
+  if (isMobile) await page.getByRole('main').getByRole('link', { name: /^Settings / }).click()
   await expect(page.getByRole('combobox', { name: 'Theme' })).toBeVisible()
   await expect(page.getByRole('link', { name: 'Sign out' })).toBeVisible()
 })
