@@ -6,6 +6,7 @@ export const pages = [
   { key: 'tasks', to: '/tasks', label: 'Tasks', description: 'This week’s plan and the backlog' },
   { key: 'weather', to: '/weather', label: 'Weather', description: 'Today in detail and the 7-day forecast' },
   { key: 'projects', to: '/projects', label: 'Projects', description: 'House projects and what they depend on' },
+  { key: 'maintenance', to: '/maintenance', label: 'Maintenance', description: 'Recurring upkeep and cleaning routines' },
   { key: 'settings', to: '/settings', label: 'Settings', description: 'Your profile, the household and this device' },
   { key: 'questionnaire', to: '/questionnaire', label: 'Questionnaire', description: 'Vote on planned features' },
 ] as const

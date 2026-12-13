@@ -112,6 +112,6 @@ After implementation:
 
 ## Current Phase
 
-Phases 1-2 and 2a done. Phase 3 - Tasks and weekly planning built (in review). Next: Phase 4 - Maintenance (docs/IMPLEMENTATION.md v2.0).
+Phases 1-2 and 2a done. Phase 3 - Tasks and weekly planning built (in review). Phase 4 - Maintenance part 1 (recurring routines + history) built; assets, meters and parts remain (docs/IMPLEMENTATION.md v2.0).
 
 Do not begin subsequent phases without approval.

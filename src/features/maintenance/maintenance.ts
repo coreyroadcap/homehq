@@ -1,0 +1,103 @@
+import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
+import { apiGet, apiRpc } from '@/lib/api'
+import { dateLabel } from '@/features/calendar/calendar'
+import {
+  nextDueAfter, type CompletionInput, type GroupInput, type ItemInput, type MaintenanceData, type MaintenanceItem,
+} from '@shared/maintenance'
+import { addDays } from '@shared/tasks'
+
+export const maintenanceKey = (householdId: string) => ['maintenance', householdId] as const
+
+export function useMaintenance(householdId: string) {
+  return useQuery({
+    queryKey: maintenanceKey(householdId),
+    queryFn: () => apiGet<MaintenanceData>(`households/${encodeURIComponent(householdId)}/maintenance`),
+  })
+}
+
+export type MaintenanceAction =
+  | { kind: 'save_group'; group: GroupInput }
+  | { kind: 'delete_group'; id: string }
+  | { kind: 'save_item'; item: ItemInput }
+  | { kind: 'delete_item'; id: string }
+  | { kind: 'complete'; entry: CompletionInput }
+  | { kind: 'delete_entry'; id: string }
+  | { kind: 'spread'; groupId: string; start: string }
+
+function send(householdId: string, action: MaintenanceAction) {
+  const p_household_id = householdId
+  switch (action.kind) {
+    case 'save_group': return apiRpc('save_maintenance_group', { p_household_id, p_group: action.group })
+    case 'delete_group': return apiRpc('delete_maintenance_group', { p_household_id, p_group_id: action.id })
+    case 'save_item': return apiRpc('save_maintenance_item', { p_household_id, p_item: action.item })
+    case 'delete_item': return apiRpc('delete_maintenance_item', { p_household_id, p_item_id: action.id })
+    case 'complete': return apiRpc('complete_maintenance_item', { p_household_id, p_entry: action.entry })
+    case 'delete_entry': return apiRpc('delete_maintenance_entry', { p_household_id, p_entry_id: action.id })
+    case 'spread': return apiRpc('spread_maintenance_group', { p_household_id, p_group_id: action.groupId, p_start: action.start })
+  }
+}
+
+/** Shows the obvious part of a change right away; the reload afterwards brings exact dates and history. */
+function applyLocally(data: MaintenanceData, action: MaintenanceAction): MaintenanceData {
+  const now = new Date().toISOString()
+  switch (action.kind) {
+    case 'complete': {
+      const { entry } = action
+      return {
+        ...data,
+        items: data.items.map((i) => (i.id === entry.item_id && (!i.last_done || entry.done_on >= i.last_done)
+          ? { ...i, last_done: entry.done_on, next_due: nextDueAfter(i, entry.done_on) } : i)),
+        log: [{ ...entry, household_id: '', recorded_by: null, created_at: now }, ...data.log],
+      }
+    }
+    case 'delete_entry': return { ...data, log: data.log.filter((e) => e.id !== action.id) }
+    case 'delete_item': return { ...data, items: data.items.filter((i) => i.id !== action.id) }
+    case 'delete_group': return {
+      ...data, groups: data.groups.filter((g) => g.id !== action.id), items: data.items.filter((i) => i.group_id !== action.id),
+    }
+    default: return data
+  }
+}
+
+export function useMaintenanceAction(householdId: string) {
+  const client = useQueryClient()
+  const key = maintenanceKey(householdId)
+  return useMutation({
+    mutationFn: (action: MaintenanceAction) => send(householdId, action),
+    onMutate: async (action) => {
+      await client.cancelQueries({ queryKey: key })
+      const previous = client.getQueryData<MaintenanceData>(key)
+      if (previous) client.setQueryData<MaintenanceData>(key, applyLocally(previous, action))
+      return { previous }
+    },
+    onError: (_error, _action, context) => {
+      if (context?.previous) client.setQueryData(key, context.previous)
+    },
+    onSettled: () => client.invalidateQueries({ queryKey: key }),
+  })
+}
+
+/** The newest history entry for an item that was logged as done today, so unchecking can undo it. */
+export function doneTodayEntry(data: MaintenanceData, item: MaintenanceItem, today: string) {
+  if (item.last_done !== today) return null
+  return data.log.filter((e) => e.item_id === item.id && e.done_on === today)
+    .sort((a, b) => b.created_at.localeCompare(a.created_at))[0] ?? null
+}
+
+const short = (day: string, today: string) => dateLabel(day, day.slice(0, 4) === today.slice(0, 4)
+  ? { weekday: 'short', month: 'short', day: 'numeric' } : { month: 'short', day: 'numeric', year: 'numeric' })
+
+export function maintenanceDueLabel(item: MaintenanceItem, today: string) {
+  const due = item.next_due
+  if (!due) return 'Not scheduled yet'
+  if (due < today) {
+    const days = Math.round((Date.parse(today) - Date.parse(due)) / 86_400_000)
+    return `Overdue ${days} ${days === 1 ? 'day' : 'days'}`
+  }
+  if (due === today) return 'Due today'
+  if (due === addDays(today, 1)) return 'Due tomorrow'
+  return `Due ${short(due, today)}`
+}
+
+export const lastDoneLabel = (item: MaintenanceItem, today: string) =>
+  item.last_done ? (item.last_done === today ? 'Done today' : `Last done ${short(item.last_done, today)}`) : 'Never logged'

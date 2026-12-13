@@ -10,6 +10,7 @@ import { usePhoneLayout } from '@/lib/use-media-query'
 import { activeProfile, useDevice, useMembers, type Household, type Member } from '@/features/household/household'
 import { WeatherToday } from '@/features/weather/weather-view'
 import { TodayTasks } from '@/features/tasks/today-tasks'
+import { MaintenanceDue } from '@/features/maintenance/maintenance-due'
 import { HolidayEntry } from '@/features/calendar/holiday-entry'
 import { holidaysBetween, type Holiday } from '@shared/holidays'
 
@@ -77,6 +78,7 @@ export function Dashboard({ household }: { household: Household }) {
           {phone ? <>
             <UpcomingEvents occurrences={recentEvents} holidays={holidays} today={today} now={instant} household={household} members={members.data ?? []} />
             <TodayTasks householdId={household.id} today={today} />
+            <MaintenanceDue householdId={household.id} today={today} />
           </> : <>
           <div className="grid gap-3 sm:grid-cols-2 sm:gap-4">
             {[['Today', today], ['Tomorrow', tomorrow]].map(([label, day]) => (
@@ -87,7 +89,10 @@ export function Dashboard({ household }: { household: Household }) {
               </section>
             ))}
           </div>
-          <TodayTasks householdId={household.id} today={today} />
+          <div className="grid gap-3 sm:gap-4 lg:grid-cols-2">
+            <TodayTasks householdId={household.id} today={today} />
+            <MaintenanceDue householdId={household.id} today={today} />
+          </div>
           <section className="space-y-3" aria-label="Weekly calendar">
             <div className="flex flex-wrap items-center justify-between gap-3">
               <h2 className="text-xl font-semibold">This week</h2>
