@@ -30,7 +30,7 @@ function DeviceSettingsForm({ householdId, device, members }: { householdId: str
 
   return (
     <form className="panel space-y-4" onSubmit={(event) => { event.preventDefault(); save.mutate() }}>
-      <h2 className="text-xl font-semibold">This device</h2>
+      <h2 className="text-xl font-semibold">Device and profiles</h2>
       <label className="field">Device name
         <input className="control" required maxLength={80} value={name} onChange={(event) => setName(event.target.value)} />
       </label>
@@ -41,7 +41,7 @@ function DeviceSettingsForm({ householdId, device, members }: { householdId: str
         </select>
       </label>
       <label className="field">Profile after five minutes idle
-        <span className="text-sm font-normal text-muted-foreground">Only for profiles set to return home when idle (see Members).</span>
+        <span className="text-sm font-normal text-muted-foreground">Only for profiles set to return home when idle (see Profile settings).</span>
         <select className="control" value={behavior} onChange={(event) => setBehavior(event.target.value)}>
           <option value="remember_last">Keep the active profile</option>
           <option value="return_to_default">Return to the default profile</option>

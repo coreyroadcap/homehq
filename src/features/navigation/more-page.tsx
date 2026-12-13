@@ -35,7 +35,7 @@ function PageList({ tabs }: { tabs: PageKey[] }) {
         ))}
       </ul>
       <p className="text-sm text-muted-foreground">
-        Choose which pages sit on the tab bar in <Link className="font-medium text-primary underline" to="/settings">Settings</Link>.
+        Choose which pages sit on the tab bar in <Link className="font-medium text-primary underline" to="/settings/profile">Profile settings</Link>.
       </p>
     </div>
   )

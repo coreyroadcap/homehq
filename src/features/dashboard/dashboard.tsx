@@ -110,7 +110,7 @@ export function Dashboard({ household }: { household: Household }) {
             : visibleMembers?.length ? <ul className="grid gap-2 sm:grid-cols-2">
               {visibleMembers.map((member) => <li key={member.id} className="rounded-md border-l-4 bg-muted p-3 font-medium"
                 style={{ borderColor: member.display_color }}>{member.display_name}</li>)}
-            </ul> : <p className="text-sm text-muted-foreground">No member cards yet. <Link className="underline" to="/settings">Manage members</Link></p>}
+            </ul> : <p className="text-sm text-muted-foreground">No member cards yet. <Link className="underline" to="/settings/members">Manage members</Link></p>}
         </section>
       </div>}
     </div>

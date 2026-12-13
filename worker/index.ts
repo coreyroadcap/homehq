@@ -1,7 +1,7 @@
 import { verifyAccess, type AccessEnv } from './access'
 import {
   advanceHouseholdSetup, deleteCalendarEvent, getDevice, getEvents, getHousehold, getMembers, initializeHousehold,
-  saveCalendarEvent, saveDevice, saveHouseholdDetails, saveHouseholdMembers, saveMemberTabs, UserError, type Db, type Value,
+  saveCalendarEvent, saveDevice, saveHouseholdDetails, saveHouseholdMembers, saveMemberIdle, saveMemberTabs, UserError, type Db, type Value,
 } from './store'
 import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
 import { getQuestionnaire, saveFeatureVote } from './questionnaire'
@@ -56,6 +56,7 @@ const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unk
     })
   },
   advance_household_setup: (db, a) => advanceHouseholdSetup(db, text(a, 'p_household_id'), Number(a.p_step)),
+  save_member_idle: (db, a) => saveMemberIdle(db, text(a, 'p_household_id'), text(a, 'p_member_id'), a.p_return_home),
   save_member_tabs: (db, a) => saveMemberTabs(db, text(a, 'p_household_id'), text(a, 'p_member_id'), a.p_tabs),
   save_device: (db, a) => saveDevice(db, {
     id: text(a, 'p_id'), householdId: text(a, 'p_household_id'), name: text(a, 'p_name'), behavior: text(a, 'p_behavior'),
@@ -92,6 +93,7 @@ async function handleApi(request: Request, env: Env, url: URL, email: string) {
   const parts = url.pathname.split('/').filter(Boolean).slice(1).map(decodeURIComponent) // drop "api"
 
   if (request.method === 'GET') {
+    if (parts.length === 1 && parts[0] === 'me') return json({ email })
     if (parts.length === 1 && parts[0] === 'household') return json(await getHousehold(db))
     if (parts.length === 1 && parts[0] === 'questionnaire') return json(await getQuestionnaire(db, email))
     if (parts.length === 1 && parts[0] === 'places') return json(await searchPlaces(url.searchParams.get('q') ?? '', outbound))
