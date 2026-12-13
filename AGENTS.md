@@ -112,6 +112,6 @@ After implementation:
 
 ## Current Phase
 
-Phases 1-2 and 2a done. Phase 3 - Tasks and weekly planning built (in review). Phase 4 - Maintenance parts 1-2 (routines, history, assets, meters, parts) built; seasonal triggers and photos remain (docs/IMPLEMENTATION.md v2.0).
+Phases 1-2 and 2a done. Phase 3 - Tasks and weekly planning built (in review). Phase 4 - Maintenance parts 1-3 (routines, history, assets, meters, parts, seasonal schedules) built; only photos remain (docs/IMPLEMENTATION.md v2.0).
 
 Do not begin subsequent phases without approval.

@@ -43,6 +43,10 @@ export interface MaintenanceItem {
   usage_interval: number | null
   /** The meter at the last service. Null means the usage baseline is unknown, so usage never makes it due. */
   last_done_meter: number | null
+  /** Seasonal schedule: months it comes due each year, as '4,10'. Null means the interval schedule applies. */
+  season_months: string | null
+  /** Day of the month a seasonal item comes due (clamped to short months). */
+  season_day: number | null
   sort_order: number
   created_at: string
   updated_at: string
@@ -168,6 +172,8 @@ export interface ItemInput {
   asset_id?: string | null
   usage_interval?: number | null
   last_done_meter?: number | null
+  season_months?: string | null
+  season_day?: number | null
 }
 
 export interface CompletionInput {
@@ -255,8 +261,50 @@ export function intervalDays(count: number, unit: IntervalUnit) {
   return count * (unit === 'month' ? 30 : unit === 'week' ? 7 : 1)
 }
 
+export const monthNames = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/** Season shortcuts for the month picker: the month each season's job usually lands in. */
+export const seasonMonths = [
+  { label: 'Spring', month: 4 },
+  { label: 'Summer', month: 6 },
+  { label: 'Fall', month: 10 },
+  { label: 'Winter', month: 12 },
+] as const
+
+/** Reads '4,10' into sorted unique months 1–12. Returns [] for anything invalid. */
+export function parseMonths(value: string | null | undefined): number[] {
+  if (!value) return []
+  const months = value.split(',').map(Number)
+  if (months.some((m) => !Number.isInteger(m) || m < 1 || m > 12)) return []
+  return [...new Set(months)].sort((a, b) => a - b)
+}
+
+export const formatMonths = (months: number[]) => [...new Set(months)].sort((a, b) => a - b).join(',')
+
+/** The first seasonal due date strictly after `after`: the chosen day in one of the chosen months, clamped to the month's length. */
+export function seasonalNext(months: number[], day: number, after: string) {
+  if (!months.length) throw new Error('No months chosen')
+  let year = Number(after.slice(0, 4))
+  for (;;) {
+    for (const month of months) {
+      const date = `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(Math.min(day, daysInMonth(year, month))).padStart(2, '0')}`
+      if (date > after) return date
+    }
+    year += 1
+  }
+}
+
+type Schedule = Pick<MaintenanceItem, 'interval_count' | 'interval_unit' | 'cadence' | 'next_due'>
+  & Partial<Pick<MaintenanceItem, 'season_months' | 'season_day'>>
+
 /** The due date after recording that the item was done on `doneOn`. */
-export function nextDueAfter(item: Pick<MaintenanceItem, 'interval_count' | 'interval_unit' | 'cadence' | 'next_due'>, doneOn: string) {
+export function nextDueAfter(item: Schedule, doneOn: string) {
+  const months = parseMonths(item.season_months)
+  if (months.length) {
+    // Skip the occurrence just done, even when it was done early: count from whichever is later, the day done or the due date.
+    const from = item.next_due && item.next_due > doneOn ? item.next_due : doneOn
+    return seasonalNext(months, item.season_day ?? 1, from)
+  }
   const { interval_count: count, interval_unit: unit } = item
   if (item.cadence === 'fixed' && item.next_due) {
     // Keep the schedule's rhythm: step forward from the old due date until it lands after the day it was done.
@@ -267,6 +315,15 @@ export function nextDueAfter(item: Pick<MaintenanceItem, 'interval_count' | 'int
     return next
   }
   return addInterval(doneOn, count, unit)
+}
+
+/** "Every 3 months", or for seasonal items "Each Apr 1 and Oct 1". */
+export function scheduleLabel(item: Pick<MaintenanceItem, 'interval_count' | 'interval_unit'> & Partial<Pick<MaintenanceItem, 'season_months' | 'season_day'>>) {
+  const months = parseMonths(item.season_months)
+  if (!months.length) return intervalLabel(item.interval_count, item.interval_unit)
+  const day = item.season_day ?? 1
+  const parts = months.map((m) => `${monthNames[m - 1]} ${day}`)
+  return `Each ${parts.length > 1 ? `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}` : parts[0]}`
 }
 
 export function intervalLabel(count: number, unit: IntervalUnit) {
@@ -282,11 +339,13 @@ export function headsUpDays(count: number, unit: IntervalUnit) {
   return Math.max(1, Math.min(7, Math.floor(intervalDays(count, unit) / 4)))
 }
 
-export function dueState(item: Pick<MaintenanceItem, 'next_due' | 'interval_count' | 'interval_unit'>, today: string): DueState {
+export function dueState(item: Pick<MaintenanceItem, 'next_due' | 'interval_count' | 'interval_unit'> & Partial<Pick<MaintenanceItem, 'season_months'>>, today: string): DueState {
   if (!item.next_due) return 'unscheduled'
   if (item.next_due < today) return 'overdue'
   if (item.next_due === today) return 'today'
-  if (item.next_due <= addDays(today, headsUpDays(item.interval_count, item.interval_unit))) return 'soon'
+  // Seasonal jobs get two weeks' notice, enough to plan a weekend and buy supplies.
+  const notice = parseMonths(item.season_months).length ? 14 : headsUpDays(item.interval_count, item.interval_unit)
+  if (item.next_due <= addDays(today, notice)) return 'soon'
   return 'later'
 }
 
@@ -318,7 +377,9 @@ export function dueInWeek(items: MaintenanceItem[], weekStart: string, today: st
  * Spreads a routine's items across one interval so they don't all land on the same day,
  * starting from `start`. Returns the new due date for each item id, in the given order.
  */
-export function spreadDueDates(items: Pick<MaintenanceItem, 'id' | 'interval_count' | 'interval_unit'>[], start: string) {
+export function spreadDueDates(all: (Pick<MaintenanceItem, 'id' | 'interval_count' | 'interval_unit'> & Partial<Pick<MaintenanceItem, 'season_months'>>)[], start: string) {
+  // Seasonal items keep their months; only interval items are spread.
+  const items = all.filter((i) => !parseMonths(i.season_months).length)
   if (!items.length) return new Map<string, string>()
   const span = Math.min(...items.map((i) => intervalDays(i.interval_count, i.interval_unit)))
   return new Map(items.map((item, index) => [item.id, addDays(start, Math.floor((index * span) / items.length))]))

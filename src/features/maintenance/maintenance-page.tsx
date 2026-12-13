@@ -8,14 +8,15 @@ import { useHousehold, useMembers, type Household, type Member } from '@/feature
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
 import { useToday } from '@/features/tasks/tasks'
 import {
-  combinedState, currentMeter, dueThisWeek, intervalDays, intervalUnits, meterMap, meterUnits, readinessOptions,
-  spreadDueDates, type Cadence, type IntervalUnit, type ItemInput, type MaintenanceData, type MaintenanceGroup,
+  combinedState, currentMeter, dueThisWeek, intervalDays, meterMap, meterUnits, readinessOptions,
+  spreadDueDates, type Cadence, type ItemInput, type MaintenanceData, type MaintenanceGroup,
   type MaintenanceItem, type MaintenancePart, type Readiness,
 } from '@shared/maintenance'
 import { addDays } from '@shared/tasks'
 import { ItemRow } from './item-row'
 import { AssetsView } from './assets-view'
-import { lastDoneLabel, useMaintenance, useMaintenanceAction, type MaintenanceAction } from './maintenance'
+import { ScheduleFields } from './schedule-fields'
+import { draftOf, firstSeasonalDue, lastDoneLabel, scheduleInput, useMaintenance, useMaintenanceAction, type MaintenanceAction, type ScheduleDraft } from './maintenance'
 
 export function MaintenancePage() {
   const household = useHousehold()
@@ -132,7 +133,8 @@ function RoutineCard({ ctx, group }: { ctx: Ctx; group: MaintenanceGroup }) {
   const summary = [overdue && `${overdue} overdue`, soon && `${soon} due soon`].filter(Boolean).join(' · ')
   const start = addDays(ctx.today, 1)
   const spreadPreview = spreadDueDates(items, start)
-  const span = items.length ? Math.min(...items.map((i) => intervalDays(i.interval_count, i.interval_unit))) : 0
+  const spreadable = items.filter((i) => spreadPreview.has(i.id))
+  const span = spreadable.length ? Math.min(...spreadable.map((i) => intervalDays(i.interval_count, i.interval_unit))) : 0
   return (
     <section className="panel space-y-3" aria-labelledby={`routine-${group.id}`}>
       <div className="flex items-start justify-between gap-3">
@@ -161,18 +163,18 @@ function RoutineCard({ ctx, group }: { ctx: Ctx; group: MaintenanceGroup }) {
 
       <div className="flex flex-wrap items-center justify-between gap-x-4">
         <AddItem ctx={ctx} group={group} items={items} />
-        {items.length > 1 && !spreading && (
+        {spreadable.length > 1 && !spreading && (
           <button type="button" className="min-h-11 text-sm font-medium text-primary underline-offset-4 hover:underline" onClick={() => setSpreading(true)}>
             Spread due dates out
           </button>
         )}
       </div>
 
-      {items.length > 1 && spreading && (
+      {spreadable.length > 1 && spreading && (
         <div className="space-y-2 rounded-md bg-muted p-3 text-sm">
           <p>
-            Space these {items.length} out across {span <= 7 ? `${span} days` : `about ${Math.round(span / 7)} weeks`}, starting tomorrow:{' '}
-            {items.map((i) => `${i.title} ${dateLabel(spreadPreview.get(i.id)!, { weekday: 'short', month: 'short', day: 'numeric' })}`).join(', ')}.
+            Space these {spreadable.length} out across {span <= 7 ? `${span} days` : `about ${Math.round(span / 7)} weeks`}, starting tomorrow:{' '}
+            {spreadable.map((i) => `${i.title} ${dateLabel(spreadPreview.get(i.id)!, { weekday: 'short', month: 'short', day: 'numeric' })}`).join(', ')}.
           </p>
           <div className="flex gap-2">
             <Button onClick={() => ctx.run({ kind: 'spread', groupId: group.id, start }, () => setSpreading(false))}>Spread them out</Button>
@@ -222,38 +224,29 @@ function RoutineEditor({ ctx, group, onDone }: { ctx: Ctx; group?: MaintenanceGr
   )
 }
 
-export function IntervalFields({ count, unit, onCount, onUnit, idPrefix }: {
-  count: string; unit: IntervalUnit; onCount: (v: string) => void; onUnit: (v: IntervalUnit) => void; idPrefix: string
-}) {
-  return (
-    <div className="field">
-      <span id={`${idPrefix}-label`}>Repeat every</span>
-      <div className="grid grid-cols-[5rem_1fr] gap-2" role="group" aria-labelledby={`${idPrefix}-label`}>
-        <input type="number" inputMode="numeric" min={1} max={365} required value={count} aria-label="How many"
-          onChange={(e) => onCount(e.target.value)} className="control" />
-        <select value={unit} aria-label="Days, weeks or months" onChange={(e) => onUnit(e.target.value as IntervalUnit)} className="control">
-          {intervalUnits.map((u) => <option key={u.value} value={u.value}>{u.label}</option>)}
-        </select>
-      </div>
-    </div>
-  )
-}
-
 function AddItem({ ctx, group, items }: { ctx: Ctx; group: MaintenanceGroup; items: MaintenanceItem[] }) {
   const last = items.at(-1)
   const [title, setTitle] = useState('')
-  const [count, setCount] = useState(String(last?.interval_count ?? 1))
-  const [unit, setUnit] = useState<IntervalUnit>(last?.interval_unit ?? 'week')
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() => {
+    // Start from the routine's last item, but let seasonal months be picked fresh for each new item.
+    const draft = draftOf(last ?? { interval_count: 1, interval_unit: 'week', season_months: null, season_day: null })
+    return draft.mode === 'season' ? { ...draft, months: [], day: '1' } : draft
+  })
   const [due, setDue] = useState(ctx.today)
   const [open, setOpen] = useState(false)
-  const ids = { title: useId(), due: useId(), interval: useId() }
+  const ids = { title: useId(), due: useId() }
+  const change = (patch: Partial<ScheduleDraft>) => {
+    const next = { ...schedule, ...patch }
+    setSchedule(next)
+    if (next.mode === 'season') setDue(firstSeasonalDue(next, ctx.today) ?? '')
+  }
   function submit(event: FormEvent) {
     event.preventDefault()
     if (!title.trim()) return
     ctx.run({
       kind: 'save_item', item: {
-        id: crypto.randomUUID(), group_id: group.id, title: title.trim(), notes: null, interval_count: Number(count) || 1,
-        interval_unit: unit, cadence: 'from_done', next_due: due || null, last_done: null,
+        id: crypto.randomUUID(), group_id: group.id, title: title.trim(), notes: null, ...scheduleInput(schedule),
+        cadence: 'from_done', next_due: due || null, last_done: null,
       },
     }, () => setTitle(''))
   }
@@ -269,15 +262,13 @@ function AddItem({ ctx, group, items }: { ctx: Ctx; group: MaintenanceGroup; ite
         <input id={ids.title} autoFocus maxLength={120} value={title} placeholder={items.length ? `Like “${items[0].title}”` : 'What needs doing'}
           onChange={(e) => setTitle(e.target.value)} className="control" autoComplete="off" />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <IntervalFields idPrefix={ids.interval} count={count} unit={unit} onCount={setCount} onUnit={setUnit} />
-        <div className="field">
-          <label htmlFor={ids.due}>First due</label>
-          <input id={ids.due} type="date" value={due} onChange={(e) => setDue(e.target.value)} className="control" />
-        </div>
+      <ScheduleFields value={schedule} onChange={change} />
+      <div className="field">
+        <label htmlFor={ids.due}>First due</label>
+        <input id={ids.due} type="date" value={due} onChange={(e) => setDue(e.target.value)} className="control" />
       </div>
       <div className="flex gap-2">
-        <Button type="submit" disabled={!title.trim()}>Add</Button>
+        <Button type="submit" disabled={!title.trim() || (schedule.mode === 'season' && !schedule.months.length)}>Add</Button>
         <Secondary onClick={() => setOpen(false)}>Done</Secondary>
       </div>
     </form>
@@ -389,7 +380,13 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
     interval_unit: item.interval_unit, cadence: item.cadence, next_due: item.next_due, last_done: item.last_done,
     asset_id: item.asset_id, usage_interval: item.usage_interval, last_done_meter: item.last_done_meter,
   })
-  const [count, setCount] = useState(String(item.interval_count))
+  const [schedule, setSchedule] = useState<ScheduleDraft>(() => draftOf(item))
+  const changeSchedule = (patch: Partial<ScheduleDraft>) => {
+    const next = { ...schedule, ...patch }
+    setSchedule(next)
+    // Moving to (or changing) a seasonal schedule suggests its next date; it can still be edited below.
+    if (next.mode === 'season' && ('months' in patch || 'day' in patch || patch.mode)) set({ next_due: firstSeasonalDue(next, ctx.today) })
+  }
   const [usage, setUsage] = useState(item.usage_interval === null ? '' : String(item.usage_interval))
   const [lastMeter, setLastMeter] = useState(item.last_done_meter === null ? '' : String(item.last_done_meter))
   const asset = ctx.data.assets.find((a) => a.id === draft.asset_id)
@@ -402,7 +399,7 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
     event.preventDefault()
     ctx.run({
       kind: 'save_item', item: {
-        ...draft, interval_count: Number(count) || 1, notes: draft.notes?.trim() || null,
+        ...draft, ...scheduleInput(schedule), notes: draft.notes?.trim() || null,
         usage_interval: unit && usage.trim() ? Number(usage) : null,
         last_done_meter: unit && lastMeter.trim() ? Number(lastMeter) : null,
       },
@@ -414,14 +411,12 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
         <label htmlFor={ids.title}>Name</label>
         <input id={ids.title} required maxLength={120} value={draft.title} onChange={(e) => set({ title: e.target.value })} className="control" />
       </div>
-      <div className="grid gap-3 sm:grid-cols-2">
-        <IntervalFields idPrefix={ids.interval} count={count} unit={draft.interval_unit} onCount={setCount} onUnit={(u) => set({ interval_unit: u })} />
-        <div className="field">
-          <label htmlFor={ids.group}>Routine</label>
-          <select id={ids.group} value={draft.group_id} onChange={(e) => set({ group_id: e.target.value })} className="control">
-            {ctx.data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
-          </select>
-        </div>
+      <ScheduleFields value={schedule} onChange={changeSchedule} />
+      <div className="field">
+        <label htmlFor={ids.group}>Routine</label>
+        <select id={ids.group} value={draft.group_id} onChange={(e) => set({ group_id: e.target.value })} className="control">
+          {ctx.data.groups.map((g) => <option key={g.id} value={g.id}>{g.title}</option>)}
+        </select>
       </div>
       <div className="field">
         <label htmlFor={assetIds.asset}>Looks after <span className="font-normal text-muted-foreground">(optional)</span></label>
@@ -445,7 +440,7 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
           </div>
         </div>
       )}
-      <fieldset className="space-y-1">
+      {schedule.mode === 'interval' && <fieldset className="space-y-1">
         <legend className="text-sm font-medium">Next date counts from</legend>
         {([['from_done', 'When it was actually done'], ['fixed', 'A fixed schedule (doing it late doesn’t shift it)']] as [Cadence, string][]).map(([value, label]) => (
           <label key={value} className="check">
@@ -453,7 +448,7 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
             {label}
           </label>
         ))}
-      </fieldset>
+      </fieldset>}
       <div className="grid gap-3 sm:grid-cols-2">
         <div className="field">
           <label htmlFor={ids.next}>Next due</label>
@@ -471,7 +466,7 @@ function ItemEditor({ ctx, item, onDone }: { ctx: Ctx; item: MaintenanceItem; on
           className="control" placeholder="Filter size, product, where it is…" />
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <Button type="submit" disabled={!draft.title.trim()}>Save</Button>
+        <Button type="submit" disabled={!draft.title.trim() || (schedule.mode === 'season' && !schedule.months.length)}>Save</Button>
         <Secondary onClick={onDone}>Cancel</Secondary>
         {confirm ? (
           <Button type="button" className="ml-auto bg-red-700 text-white hover:bg-red-800"

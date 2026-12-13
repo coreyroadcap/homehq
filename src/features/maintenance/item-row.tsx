@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { dateLabel } from '@/features/calendar/calendar'
-import { combinedState, currentMeter, dueState, intervalLabel, meterLabel, type MaintenanceData, type MaintenanceItem } from '@shared/maintenance'
+import { combinedState, currentMeter, dueState, meterLabel, scheduleLabel, type MaintenanceData, type MaintenanceItem } from '@shared/maintenance'
 import { doneTodayEntry, maintenanceDueLabel, usageDueLabel, type MaintenanceAction } from './maintenance'
 
 /**
@@ -40,7 +40,7 @@ export function ItemRow({ data, item, today, run, groupTitle, expanded, onOpen, 
         ? `${usage} or ${maintenanceDueLabel(item, today).replace(/^Due /, 'by ')}`
         : [maintenanceDueLabel(item, today), usage?.startsWith('Due') ? `· ${usage.replace(/^Due:? /, '')}` : usage].filter(Boolean).join(' ')
   const meta = [groupTitle, asset && !groupTitle?.includes(asset.name) ? asset.name : null,
-    intervalLabel(item.interval_count, item.interval_unit) + (item.usage_interval && asset?.meter_unit ? ` or ${meterLabel(item.usage_interval, asset.meter_unit)}` : ''), partsToBuy ? `${partsToBuy} to buy` : null].filter(Boolean).join(' · ')
+    scheduleLabel(item) + (item.usage_interval && asset?.meter_unit ? ` or ${meterLabel(item.usage_interval, asset.meter_unit)}` : ''), partsToBuy ? `${partsToBuy} to buy` : null].filter(Boolean).join(' · ')
   const body = (
     <>
       <span className={cn('block font-medium', done && 'text-muted-foreground line-through')}>{item.title}</span>

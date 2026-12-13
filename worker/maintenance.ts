@@ -1,6 +1,6 @@
 // Recurring maintenance: routines, their items and the service log. Each write is one atomic batch.
 import {
-  currentMeter, isAssetCategory, isCadence, isIntervalUnit, isMeterUnit, isReadiness, nextDueAfter, spreadDueDates, validDate,
+  currentMeter, formatMonths, parseMonths, isAssetCategory, isCadence, isIntervalUnit, isMeterUnit, isReadiness, nextDueAfter, spreadDueDates, validDate,
   type Asset, type AssetInput, type CompletionInput, type GroupInput, type ItemInput, type MaintenanceData, type MaintenanceGroup,
   type MaintenanceItem, type MaintenanceLogEntry, type MaintenancePart, type MeterReading, type PartInput, type ReadingInput,
 } from '../shared/maintenance'
@@ -83,7 +83,20 @@ export function readItemInput(value: unknown): ItemInput {
     ...('asset_id' in v ? { asset_id: v.asset_id ? id(v.asset_id, 'asset') : null } : {}),
     ...('usage_interval' in v ? { usage_interval: numberOrNull(v.usage_interval, 'Enter how many miles or hours between services.') || null } : {}),
     ...('last_done_meter' in v ? { last_done_meter: numberOrNull(v.last_done_meter, 'Enter a valid meter reading.') } : {}),
+    ...readSeason(v),
   }
+}
+
+/** Seasonal fields, only when sent: months as '4,10' (empty or null = interval schedule) and a day of the month. */
+function readSeason(v: Record<string, unknown>): Pick<ItemInput, 'season_months' | 'season_day'> {
+  if (!('season_months' in v)) return {}
+  const raw = v.season_months
+  if (raw === null || raw === undefined || raw === '') return { season_months: null, season_day: null }
+  const months = typeof raw === 'string' ? parseMonths(raw) : Array.isArray(raw) ? parseMonths(raw.join(',')) : []
+  if (!months.length) throw new UserError('Pick at least one month.')
+  const day = v.season_day === null || v.season_day === undefined || v.season_day === '' ? 1 : Number(v.season_day)
+  if (!Number.isInteger(day) || day < 1 || day > 31) throw new UserError('Pick a day from 1 to 31.')
+  return { season_months: formatMonths(months), season_day: day }
 }
 
 export function readAssetInput(value: unknown): AssetInput {
@@ -183,6 +196,8 @@ export async function saveItem(db: Db, householdId: string, input: ItemInput, no
   const assetId = input.asset_id !== undefined ? input.asset_id : existing?.asset_id ?? null
   let usage = input.usage_interval !== undefined ? input.usage_interval : existing?.usage_interval ?? null
   let lastMeter = input.last_done_meter !== undefined ? input.last_done_meter : existing?.last_done_meter ?? null
+  const seasonMonths = input.season_months !== undefined ? input.season_months : existing?.season_months ?? null
+  const seasonDay = seasonMonths ? (input.season_day !== undefined ? input.season_day : existing?.season_day ?? 1) ?? 1 : null
   if (assetId) {
     const [asset] = await db.all<Asset>('select * from assets where household_id = ? and id = ?', householdId, assetId)
     if (!asset) throw new UserError('That asset no longer exists.')
@@ -192,15 +207,16 @@ export async function saveItem(db: Db, householdId: string, input: ItemInput, no
   const sort = existing ? 0 : await nextSort(db, 'maintenance_items', 'group_id', input.group_id)
   await db.batch([st(
     `insert into maintenance_items (id, household_id, group_id, title, notes, interval_count, interval_unit, cadence,
-        next_due, last_done, asset_id, usage_interval, last_done_meter, sort_order, created_at, updated_at)
-     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        next_due, last_done, asset_id, usage_interval, last_done_meter, season_months, season_day, sort_order, created_at, updated_at)
+     values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
      on conflict (id) do update set group_id = excluded.group_id, title = excluded.title, notes = excluded.notes,
        interval_count = excluded.interval_count, interval_unit = excluded.interval_unit, cadence = excluded.cadence,
        next_due = excluded.next_due, last_done = excluded.last_done, asset_id = excluded.asset_id,
-       usage_interval = excluded.usage_interval, last_done_meter = excluded.last_done_meter, updated_at = excluded.updated_at
+       usage_interval = excluded.usage_interval, last_done_meter = excluded.last_done_meter,
+       season_months = excluded.season_months, season_day = excluded.season_day, updated_at = excluded.updated_at
      where maintenance_items.household_id = excluded.household_id`,
     input.id, householdId, input.group_id, input.title, input.notes, input.interval_count, input.interval_unit,
-    input.cadence, input.next_due, input.last_done, assetId, usage, lastMeter, sort, at, at)])
+    input.cadence, input.next_due, input.last_done, assetId, usage, lastMeter, seasonMonths, seasonDay, sort, at, at)])
 }
 
 export async function deleteItem(db: Db, householdId: string, itemId: string) {
@@ -293,7 +309,7 @@ export async function spreadGroup(db: Db, householdId: string, groupId: string, 
   const items = await db.all<MaintenanceItem>(
     'select * from maintenance_items where household_id = ? and group_id = ? order by sort_order, created_at, id', householdId, groupId)
   const dates = spreadDueDates(items, start)
-  await db.batch(items.map((item) => st('update maintenance_items set next_due = ?, updated_at = ? where id = ?',
+  await db.batch(items.filter((item) => dates.has(item.id)).map((item) => st('update maintenance_items set next_due = ?, updated_at = ? where id = ?',
     dates.get(item.id)!, now.toISOString(), item.id)))
 }
 
