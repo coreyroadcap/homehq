@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { eventOccurrences, monthWindow, occurrenceTime, weekStart, type CalendarEvent } from './calendar'
+import { Temporal } from '@js-temporal/polyfill'
+import { eventOccurrences, monthWindow, occurrencePhase, occurrenceTime, weekStart, type CalendarEvent } from './calendar'
 
 const timeZone = 'America/New_York'
 const original: CalendarEvent = {
@@ -64,5 +65,22 @@ describe('calendar windows', () => {
     }
     expect(eventOccurrences([series], '2026-02-01', '2026-04-01', timeZone).map(({ firstDay }) => firstDay))
       .toEqual(['2026-03-31'])
+  })
+})
+
+describe('occurrence phase', () => {
+  const [church] = eventOccurrences([{ ...original, recurrence_rule: null }], '2026-03-01', '2026-03-02', timeZone)
+  const at = (wall: string) => Temporal.PlainDateTime.from(wall).toZonedDateTime(timeZone).toInstant()
+
+  it('is ahead before the start, now during, and ended at the end time', () => {
+    expect(occurrencePhase(church, at('2026-03-01T09:29'))).toBe('ahead')
+    expect(occurrencePhase(church, at('2026-03-01T09:30'))).toBe('now')
+    expect(occurrencePhase(church, at('2026-03-01T10:29'))).toBe('now')
+    expect(occurrencePhase(church, at('2026-03-01T10:30'))).toBe('ended')
+  })
+
+  it('keeps all-day events all day', () => {
+    const allDay = { ...church, event: { ...church.event, all_day: true } }
+    expect(occurrencePhase(allDay, at('2026-03-01T23:00'))).toBe('all-day')
   })
 })

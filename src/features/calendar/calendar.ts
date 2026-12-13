@@ -127,6 +127,19 @@ export function occurrenceTime(occurrence: Occurrence, timeZone: string) {
   return occurrence.event.all_day ? 'All day' : formatTime(occurrence.startInstant.epochMilliseconds, timeZone)
 }
 
+/**
+ * Where a timed occurrence sits relative to `now`: already over, happening now, or still ahead.
+ * All-day events are never "ended" or "now"; they stay on their day.
+ */
+export type OccurrencePhase = 'all-day' | 'ended' | 'now' | 'ahead'
+
+export function occurrencePhase(occurrence: Occurrence, now: Temporal.Instant): OccurrencePhase {
+  if (occurrence.event.all_day) return 'all-day'
+  const end = wallInstant(occurrence.end, occurrence.event.time_zone)
+  if (Temporal.Instant.compare(end, now) <= 0) return 'ended'
+  return Temporal.Instant.compare(occurrence.startInstant, now) <= 0 ? 'now' : 'ahead'
+}
+
 export function occurrenceIdentity(occurrence: Occurrence) {
   return `${occurrence.seriesId}-${occurrence.originalStart}`
 }
