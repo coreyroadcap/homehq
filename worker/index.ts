@@ -7,8 +7,9 @@ import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
 import { getQuestionnaire, saveFeatureVote } from './questionnaire'
 import { deleteProject, getProjects, readProjectInput, saveProject } from './projects'
 import {
-  completeItem, deleteGroup, deleteItem, deleteLogEntry, getMaintenance, readCompletion, readGroupInput, readItemInput,
-  saveGroup, saveItem, spreadGroup,
+  addReading, completeItem, deleteAsset, deleteGroup, deleteItem, deleteLogEntry, deletePart, deleteReading, getMaintenance,
+  readAssetInput, readCompletion, readGroupInput, readItemInput, readPartInput, readReadingInput, saveAsset, saveGroup, saveItem,
+  savePart, spreadGroup,
 } from './maintenance'
 import {
   createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskEdit, readTaskPlan, reorderTasks,
@@ -94,6 +95,12 @@ const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unk
   complete_maintenance_item: (db, a, email) => completeItem(db, text(a, 'p_household_id'), readCompletion(a.p_entry), email),
   delete_maintenance_entry: (db, a) => deleteLogEntry(db, text(a, 'p_household_id'), text(a, 'p_entry_id')),
   spread_maintenance_group: (db, a) => spreadGroup(db, text(a, 'p_household_id'), text(a, 'p_group_id'), a.p_start),
+  save_asset: (db, a) => saveAsset(db, text(a, 'p_household_id'), readAssetInput(a.p_asset)),
+  delete_asset: (db, a) => deleteAsset(db, text(a, 'p_household_id'), text(a, 'p_asset_id')),
+  add_meter_reading: (db, a, email) => addReading(db, text(a, 'p_household_id'), readReadingInput(a.p_reading), email),
+  delete_meter_reading: (db, a) => deleteReading(db, text(a, 'p_household_id'), text(a, 'p_reading_id')),
+  save_maintenance_part: (db, a) => savePart(db, text(a, 'p_household_id'), readPartInput(a.p_part)),
+  delete_maintenance_part: (db, a) => deletePart(db, text(a, 'p_household_id'), text(a, 'p_part_id')),
   save_feature_vote: (db, a, email) => saveFeatureVote(db, email, {
     questionId: text(a, 'p_question_id'), choice: a.p_choice, comment: a.p_comment,
   }),

@@ -1,8 +1,8 @@
 import type { ReactNode } from 'react'
 import { cn } from '@/lib/utils'
 import { dateLabel } from '@/features/calendar/calendar'
-import { dueState, intervalLabel, type MaintenanceData, type MaintenanceItem } from '@shared/maintenance'
-import { doneTodayEntry, maintenanceDueLabel, type MaintenanceAction } from './maintenance'
+import { combinedState, currentMeter, dueState, intervalLabel, meterLabel, type MaintenanceData, type MaintenanceItem } from '@shared/maintenance'
+import { doneTodayEntry, maintenanceDueLabel, usageDueLabel, type MaintenanceAction } from './maintenance'
 
 /**
  * One recurring item with a check box. Checking records it as done today and moves the next due date;
@@ -21,7 +21,11 @@ export function ItemRow({ data, item, today, run, groupTitle, expanded, onOpen, 
 }) {
   const entry = doneTodayEntry(data, item, today)
   const done = !!entry
-  const state = dueState(item, today)
+  const asset = item.asset_id ? data.assets.find((a) => a.id === item.asset_id) : undefined
+  const meter = asset?.meter_unit ? currentMeter(data.readings, asset.id) : null
+  const state = combinedState(item, today, meter)
+  const usage = usageDueLabel(item, asset, meter)
+  const partsToBuy = data.parts.filter((p) => p.item_id === item.id && p.readiness === 'need_to_buy').length
   function toggle(checked: boolean) {
     if (checked) {
       run({ kind: 'complete', entry: { id: crypto.randomUUID(), item_id: item.id, done_on: today, notes: null, done_by_member_id: null } })
@@ -31,8 +35,12 @@ export function ItemRow({ data, item, today, run, groupTitle, expanded, onOpen, 
   }
   const due = done && item.next_due
     ? `Done today · next ${dateLabel(item.next_due, { weekday: 'short', month: 'short', day: 'numeric' })}`
-    : maintenanceDueLabel(item, today)
-  const meta = [groupTitle, intervalLabel(item.interval_count, item.interval_unit)].filter(Boolean).join(' · ')
+    : usage && !item.next_due ? usage.replace(/^or at/, 'Due at')
+      : usage?.startsWith('Due') && !['overdue', 'today'].includes(dueState(item, today))
+        ? `${usage} or ${maintenanceDueLabel(item, today).replace(/^Due /, 'by ')}`
+        : [maintenanceDueLabel(item, today), usage?.startsWith('Due') ? `· ${usage.replace(/^Due:? /, '')}` : usage].filter(Boolean).join(' ')
+  const meta = [groupTitle, asset && !groupTitle?.includes(asset.name) ? asset.name : null,
+    intervalLabel(item.interval_count, item.interval_unit) + (item.usage_interval && asset?.meter_unit ? ` or ${meterLabel(item.usage_interval, asset.meter_unit)}` : ''), partsToBuy ? `${partsToBuy} to buy` : null].filter(Boolean).join(' · ')
   const body = (
     <>
       <span className={cn('block font-medium', done && 'text-muted-foreground line-through')}>{item.title}</span>

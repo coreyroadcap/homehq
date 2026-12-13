@@ -3,11 +3,12 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import {
-  completeItem, deleteGroup, deleteLogEntry, getMaintenance, readItemInput, saveGroup, saveItem, spreadGroup,
+  addReading, completeItem, deleteAsset, deleteGroup, deleteLogEntry, getMaintenance, readItemInput, readPartInput,
+  readReadingInput, saveAsset, saveGroup, saveItem, savePart, spreadGroup,
 } from './maintenance'
 import type { Db, Value } from './store'
 import {
-  addMonths, dueInWeek, dueState, dueThisWeek, nextDueAfter, spreadDueDates, type ItemInput,
+  combinedState, currentMeter, meterMap, addMonths, dueInWeek, dueState, dueThisWeek, nextDueAfter, spreadDueDates, type ItemInput,
 } from '../shared/maintenance'
 
 const dir = new URL('../migrations/', import.meta.url)
@@ -122,6 +123,15 @@ describe('maintenance store', () => {
     expect(data.log).toHaveLength(1)
   })
 
+  it('turns the seeded HVAC into an asset holding the filter item and its filters', async () => {
+    const { db } = sqliteDb((raw) => raw.exec(
+      `insert into households (id, name, time_zone, created_at) values ('${home}', 'Fixture home', 'America/New_York', '2026-01-01T00:00:00Z')`))
+    const data = await getMaintenance(db, home)
+    expect(data.assets.map((a) => a.name)).toEqual(['HVAC / heat pump'])
+    expect(data.items.find((i) => i.title === 'Change air filters')!.asset_id).toBe(data.assets[0].id)
+    expect(data.parts).toMatchObject([{ name: 'Air filters', readiness: 'not_sure' }])
+  })
+
   it('seeds nothing when there is no household yet', async () => {
     const { db, raw } = sqliteDb()
     expect(raw.prepare('select count(*) as n from maintenance_items').get()).toEqual({ n: 0 })
@@ -195,5 +205,115 @@ describe('maintenance store', () => {
     await deleteGroup(db, home, uid(1))
     expect(raw.prepare('select count(*) as n from maintenance_log').get()).toEqual({ n: 0 })
     expect((await getMaintenance(db, home)).items).toEqual([])
+  })
+})
+
+const asset = (n: number, extra: Record<string, unknown> = {}) => ({
+  id: uid(n), name: `Asset ${n}`, category: 'vehicle' as const, location: null, make_model: null, serial: null, notes: null,
+  meter_unit: 'miles' as const, ...extra,
+})
+const reading = (n: number, assetN: number, readOn: string, value: number, kind: 'reading' | 'usage' = 'reading') =>
+  ({ id: uid(n), asset_id: uid(assetN), read_on: readOn, kind, value, notes: null })
+
+describe('assets, meters and parts', () => {
+  it('works out the current meter from readings and logged usage', () => {
+    const rows = [
+      { ...reading(1, 9, '2026-12-01', 100), created_at: 'a' },
+      { ...reading(2, 9, '2026-12-05', 1.5, 'usage'), created_at: 'b' },
+      { ...reading(3, 9, '2026-12-03', 2, 'usage'), created_at: 'c' },
+    ] as never
+    expect(currentMeter(rows, uid(9))).toBe(103.5)
+    expect(currentMeter([], uid(9))).toBeNull()
+  })
+
+  it('validates readings and parts', () => {
+    expect(() => readReadingInput({ ...reading(1, 9, '2026-12-01', -1) })).toThrow('number')
+    expect(() => readReadingInput({ ...reading(1, 9, '2026-12-01', 0, 'usage') })).toThrow('used')
+    expect(() => readPartInput({ id: uid(1), item_id: uid(2), name: 'Filter', spec: null, link: 'ftp://x', readiness: 'on_hand' })).toThrow('https')
+    expect(() => readPartInput({ id: uid(1), item_id: uid(2), name: 'Filter', spec: null, link: null, readiness: 'maybe' })).toThrow('On hand')
+  })
+
+  it('a usage interval makes an item due by miles before its date (whichever first)', async () => {
+    const { db } = await withRoutine()
+    await saveAsset(db, home, asset(20), now)
+    await addReading(db, home, reading(30, 20, '2026-12-01', 10_000), null, now)
+    await saveItem(db, home, item(2, { interval_count: 6, interval_unit: 'month', next_due: '2027-05-01', asset_id: uid(20), usage_interval: 5000, last_done_meter: 9000 }), now)
+    let data = await getMaintenance(db, home)
+    expect(combinedState(data.items[0], '2026-12-13', meterMap(data).get(uid(20))!)).toBe('later')
+
+    await addReading(db, home, reading(31, 20, '2026-12-12', 13_600), null, now)
+    data = await getMaintenance(db, home)
+    expect(combinedState(data.items[0], '2026-12-13', meterMap(data).get(uid(20))!)).toBe('soon')
+    expect(dueInWeek(data.items, '2026-12-13', '2026-12-13', meterMap(data)).map((i) => i.id)).toEqual([uid(2)])
+
+    await addReading(db, home, reading(32, 20, '2026-12-13', 14_100), null, now)
+    data = await getMaintenance(db, home)
+    expect(combinedState(data.items[0], '2026-12-13', meterMap(data).get(uid(20))!)).toBe('overdue')
+  })
+
+  it('no usage baseline means usage never makes it due', async () => {
+    const { db } = await withRoutine()
+    await saveAsset(db, home, asset(20), now)
+    await addReading(db, home, reading(30, 20, '2026-12-01', 99_999), null, now)
+    await saveItem(db, home, item(2, { asset_id: uid(20), usage_interval: 5000, last_done_meter: null }), now)
+    const data = await getMaintenance(db, home)
+    expect(combinedState(data.items[0], '2026-12-13', meterMap(data).get(uid(20))!)).toBe('unscheduled')
+  })
+
+  it('completing with a reading saves it on the asset, resets parts to Not sure, and undo removes it all', async () => {
+    const { db } = await withRoutine()
+    await saveAsset(db, home, asset(20), now)
+    await saveItem(db, home, item(2, { next_due: '2026-12-14', asset_id: uid(20), usage_interval: 5000, last_done_meter: 9000 }), now)
+    await savePart(db, home, { id: uid(40), item_id: uid(2), name: 'Oil filter', spec: 'PH7317', link: null, readiness: 'on_hand' }, now)
+    await completeItem(db, home, { id: uid(10), item_id: uid(2), done_on: '2026-12-13', notes: null, done_by_member_id: null, meter_value: 14_000 }, null, now)
+    let data = await getMaintenance(db, home)
+    expect(data.items[0]).toMatchObject({ last_done_meter: 14_000, last_done: '2026-12-13' })
+    expect(data.readings.map((r) => r.value)).toEqual([14_000])
+    expect(data.parts[0].readiness).toBe('not_sure')
+    expect(data.log[0].meter_value).toBe(14_000)
+
+    await deleteLogEntry(db, home, uid(10), now)
+    data = await getMaintenance(db, home)
+    expect(data.items[0]).toMatchObject({ last_done_meter: 9000, last_done: null, next_due: '2026-12-14' })
+    expect(data.readings).toEqual([])
+  })
+
+  it('completing without a reading uses the current meter', async () => {
+    const { db } = await withRoutine()
+    await saveAsset(db, home, asset(20, { meter_unit: 'hours', category: 'equipment' }), now)
+    await addReading(db, home, reading(30, 20, '2026-12-01', 2.5, 'usage'), null, now)
+    await addReading(db, home, reading(31, 20, '2026-12-08', 1, 'usage'), null, now)
+    await saveItem(db, home, item(2, { asset_id: uid(20), usage_interval: 25, last_done_meter: 0 }), now)
+    await completeItem(db, home, { id: uid(10), item_id: uid(2), done_on: '2026-12-13', notes: null, done_by_member_id: null }, null, now)
+    expect((await getMaintenance(db, home)).items[0].last_done_meter).toBe(3.5)
+  })
+
+  it('refuses readings on an asset without a meter and keeps households apart', async () => {
+    const { db } = await withRoutine()
+    await saveAsset(db, home, asset(20, { meter_unit: null }), now)
+    await expect(addReading(db, home, reading(30, 20, '2026-12-01', 5), null, now)).rejects.toThrow('meter')
+    await expect(saveAsset(db, otherHome, asset(20), now)).rejects.toThrow('another household')
+    await expect(saveItem(db, otherHome, item(5, { asset_id: uid(20) }), now)).rejects.toThrow()
+  })
+
+  it('deleting an asset keeps its maintenance items but unlinks them', async () => {
+    const { db } = await withRoutine()
+    await saveAsset(db, home, asset(20), now)
+    await addReading(db, home, reading(30, 20, '2026-12-01', 100), null, now)
+    await saveItem(db, home, item(2, { asset_id: uid(20), usage_interval: 5000, last_done_meter: 50 }), now)
+    await deleteAsset(db, home, uid(20), now)
+    const data = await getMaintenance(db, home)
+    expect(data.items[0]).toMatchObject({ asset_id: null, usage_interval: null })
+    expect(data.readings).toEqual([])
+  })
+
+  it('an older app version saving an item keeps its asset link', async () => {
+    const { db } = await withRoutine()
+    await saveAsset(db, home, asset(20), now)
+    await saveItem(db, home, item(2, { asset_id: uid(20), usage_interval: 5000, last_done_meter: 50 }), now)
+    const old = item(2, { title: 'Renamed' }) as Partial<ItemInput>
+    delete old.asset_id; delete old.usage_interval; delete old.last_done_meter
+    await saveItem(db, home, readItemInput(old), now)
+    expect((await getMaintenance(db, home)).items[0]).toMatchObject({ title: 'Renamed', asset_id: uid(20), usage_interval: 5000 })
   })
 })
