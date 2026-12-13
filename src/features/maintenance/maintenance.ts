@@ -2,7 +2,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query'
 import { apiGet, apiRpc } from '@/lib/api'
 import { dateLabel } from '@/features/calendar/calendar'
 import {
-  meterLabel, nextDueAfter, nextDueMeter, type Asset, type AssetInput, type CompletionInput, type GroupInput, type ItemInput,
+  meterLabel, nextDueAfter, nextDueMeter, parseMonths, seasonalNext, type IntervalUnit, type Asset, type AssetInput, type CompletionInput, type GroupInput, type ItemInput,
   type MaintenanceData, type MaintenanceItem, type PartInput, type ReadingInput,
 } from '@shared/maintenance'
 import { addDays } from '@shared/tasks'
@@ -138,3 +138,32 @@ export function usageDueLabel(item: MaintenanceItem, asset: Asset | undefined, m
 
 export const lastDoneLabel = (item: MaintenanceItem, today: string) =>
   item.last_done ? (item.last_done === today ? 'Done today' : `Last done ${short(item.last_done, today)}`) : 'Never logged'
+
+export interface ScheduleDraft {
+  mode: 'interval' | 'season'
+  count: string
+  unit: IntervalUnit
+  months: number[]
+  day: string
+}
+
+/** First seasonal date on or after today, to prefill "next due" when a seasonal schedule is picked. */
+export function firstSeasonalDue(draft: ScheduleDraft, today: string) {
+  return draft.months.length ? seasonalNext(draft.months, Number(draft.day) || 1, addDays(today, -1)) : null
+}
+
+/** Fields to send for a schedule draft. */
+export function scheduleInput(draft: ScheduleDraft) {
+  return draft.mode === 'season'
+    ? { interval_count: 1, interval_unit: 'month' as const, season_months: draft.months.join(','), season_day: Number(draft.day) || 1 }
+    : { interval_count: Number(draft.count) || 1, interval_unit: draft.unit, season_months: null, season_day: null }
+}
+
+/** Form state for an item's saved schedule. */
+export function draftOf(item: Pick<MaintenanceItem, 'interval_count' | 'interval_unit' | 'season_months' | 'season_day'>): ScheduleDraft {
+  const months = parseMonths(item.season_months)
+  return {
+    mode: months.length ? 'season' : 'interval', count: String(item.interval_count), unit: item.interval_unit,
+    months, day: String(item.season_day ?? 1),
+  }
+}

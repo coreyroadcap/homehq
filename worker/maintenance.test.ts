@@ -8,7 +8,7 @@ import {
 } from './maintenance'
 import type { Db, Value } from './store'
 import {
-  combinedState, currentMeter, meterMap, addMonths, dueInWeek, dueState, dueThisWeek, nextDueAfter, spreadDueDates, type ItemInput,
+  combinedState, currentMeter, meterMap, addMonths, dueInWeek, scheduleLabel, seasonalNext, dueState, dueThisWeek, nextDueAfter, spreadDueDates, type ItemInput,
 } from '../shared/maintenance'
 
 const dir = new URL('../migrations/', import.meta.url)
@@ -315,5 +315,44 @@ describe('assets, meters and parts', () => {
     delete old.asset_id; delete old.usage_interval; delete old.last_done_meter
     await saveItem(db, home, readItemInput(old), now)
     expect((await getMaintenance(db, home)).items[0]).toMatchObject({ title: 'Renamed', asset_id: uid(20), usage_interval: 5000 })
+  })
+})
+
+describe('seasonal schedules', () => {
+  it('finds the next chosen month, clamping the day and rolling into next year', () => {
+    expect(seasonalNext([4, 10], 1, '2026-12-13')).toBe('2027-04-01')
+    expect(seasonalNext([4, 10], 1, '2027-04-01')).toBe('2027-10-01')
+    expect(seasonalNext([2], 31, '2027-01-15')).toBe('2027-02-28')
+    expect(seasonalNext([2], 31, '2028-01-15')).toBe('2028-02-29')
+  })
+
+  it('done early or late, the next date skips the occurrence just done', () => {
+    const base = { interval_count: 1, interval_unit: 'month' as const, cadence: 'from_done' as const, season_months: '4,10', season_day: 1 }
+    expect(nextDueAfter({ ...base, next_due: '2027-10-01' }, '2027-09-25')).toBe('2028-04-01')
+    expect(nextDueAfter({ ...base, next_due: '2027-10-01' }, '2027-10-20')).toBe('2028-04-01')
+    expect(nextDueAfter({ ...base, next_due: null }, '2027-05-02')).toBe('2027-10-01')
+  })
+
+  it('labels the months and gives two weeks of notice', () => {
+    expect(scheduleLabel({ interval_count: 1, interval_unit: 'month', season_months: '4,10', season_day: 1 })).toBe('Each Apr 1 and Oct 1')
+    expect(scheduleLabel({ interval_count: 3, interval_unit: 'month', season_months: null })).toBe('Every 3 months')
+    expect(dueState({ interval_count: 1, interval_unit: 'month', season_months: '4', next_due: '2027-03-25' }, '2027-03-13')).toBe('soon')
+  })
+
+  it('saves, validates and completes a seasonal item, and spreading leaves it alone', async () => {
+    const { db } = await withRoutine()
+    expect(() => readItemInput({ ...item(2), season_months: '13' })).toThrow('month')
+    expect(() => readItemInput({ ...item(2), season_months: '4', season_day: 40 })).toThrow('day')
+    await saveItem(db, home, readItemInput({ ...item(2, { next_due: '2027-04-01' }), season_months: '10,4', season_day: 1 }), now)
+    await saveItem(db, home, item(3, { next_due: '2026-12-20' }), now)
+    expect(await itemOf(db, uid(2))).toMatchObject({ season_months: '4,10', season_day: 1 })
+    await completeItem(db, home, { id: uid(10), item_id: uid(2), done_on: '2026-12-13', notes: null, done_by_member_id: null }, null, now)
+    expect((await itemOf(db, uid(2))).next_due).toBe('2027-10-01')
+    await spreadGroup(db, home, uid(1), '2026-12-14', now)
+    expect((await itemOf(db, uid(2))).next_due).toBe('2027-10-01')
+    expect((await itemOf(db, uid(3))).next_due).toBe('2026-12-14')
+    // Back to an interval schedule.
+    await saveItem(db, home, readItemInput({ ...item(2, { next_due: '2027-01-01' }), season_months: null }), now)
+    expect(await itemOf(db, uid(2))).toMatchObject({ season_months: null, season_day: null })
   })
 })

@@ -5,10 +5,12 @@ import { dateLabel } from '@/features/calendar/calendar'
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
 import {
   assetCategories, combinedState, currentMeter, meterLabel, meterUnits,
-  type Asset, type AssetCategory, type AssetInput, type IntervalUnit, type MeterUnit, type ReadingKind,
+  type Asset, type AssetCategory, type AssetInput, type MeterUnit, type ReadingKind,
 } from '@shared/maintenance'
 import { ItemRow } from './item-row'
-import { IntervalFields, Secondary, type Ctx } from './maintenance-page'
+import { Secondary, type Ctx } from './maintenance-page'
+import { ScheduleFields } from './schedule-fields'
+import { firstSeasonalDue, scheduleInput, type ScheduleDraft } from './maintenance'
 
 /** Things in and around the house (systems, appliances, vehicles, equipment) with meters and the maintenance that looks after them. */
 export function AssetsView({ ctx }: { ctx: Ctx }) {
@@ -255,23 +257,27 @@ function AddAssetItem({ ctx, asset, onDone }: { ctx: Ctx; asset: Asset; onDone: 
   const sameName = ctx.data.groups.find((g) => g.title.toLowerCase() === asset.name.toLowerCase())
   const [title, setTitle] = useState('')
   const [group, setGroup] = useState(sameName?.id ?? NEW)
-  const [count, setCount] = useState('6')
-  const [unit, setUnit] = useState<IntervalUnit>('month')
+  const [schedule, setSchedule] = useState<ScheduleDraft>({ mode: 'interval', count: '6', unit: 'month', months: [], day: '1' })
   const [usage, setUsage] = useState('')
   const [lastMeter, setLastMeter] = useState(() => {
     const m = asset.meter_unit ? currentMeter(ctx.data.readings, asset.id) : null
     return m === null ? '' : String(m)
   })
   const [due, setDue] = useState('')
-  const ids = { title: useId(), group: useId(), interval: useId(), usage: useId(), last: useId(), due: useId() }
+  const change = (patch: Partial<ScheduleDraft>) => {
+    const next = { ...schedule, ...patch }
+    setSchedule(next)
+    if (next.mode === 'season') setDue(firstSeasonalDue(next, ctx.today) ?? '')
+  }
+  const ids = { title: useId(), group: useId(), usage: useId(), last: useId(), due: useId() }
   const meterName = asset.meter_unit ? meterUnits.find((u) => u.value === asset.meter_unit)!.label : null
   function submit(event: FormEvent) {
     event.preventDefault()
     const groupId = group === NEW ? crypto.randomUUID() : group
     const save = () => ctx.run({
       kind: 'save_item', item: {
-        id: crypto.randomUUID(), group_id: groupId, title: title.trim(), notes: null, interval_count: Number(count) || 1,
-        interval_unit: unit, cadence: 'from_done', next_due: due || null, last_done: null, asset_id: asset.id,
+        id: crypto.randomUUID(), group_id: groupId, title: title.trim(), notes: null, ...scheduleInput(schedule),
+        cadence: 'from_done', next_due: due || null, last_done: null, asset_id: asset.id,
         usage_interval: meterName && usage.trim() ? Number(usage) : null,
         last_done_meter: meterName && usage.trim() && lastMeter.trim() ? Number(lastMeter) : null,
       },
@@ -286,8 +292,8 @@ function AddAssetItem({ ctx, asset, onDone }: { ctx: Ctx; asset: Asset; onDone: 
         <input id={ids.title} required autoFocus maxLength={120} value={title} placeholder="Change oil, flush tank, sharpen blades…"
           onChange={(e) => setTitle(e.target.value)} className="control" />
       </div>
+      <ScheduleFields value={schedule} onChange={change} />
       <div className="grid gap-3 sm:grid-cols-2">
-        <IntervalFields idPrefix={ids.interval} count={count} unit={unit} onCount={setCount} onUnit={setUnit} />
         {meterName && (
           <div className="field">
             <label htmlFor={ids.usage}>Or every ({meterName})</label>
@@ -316,7 +322,7 @@ function AddAssetItem({ ctx, asset, onDone }: { ctx: Ctx; asset: Asset; onDone: 
       </div>
       <p className="text-xs text-muted-foreground">Leave the next due date and last-service reading empty if you don’t know them: nothing comes due until a baseline is set.</p>
       <div className="flex gap-2">
-        <Button type="submit" disabled={!title.trim()}>Add</Button>
+        <Button type="submit" disabled={!title.trim() || (schedule.mode === 'season' && !schedule.months.length)}>Add</Button>
         <Secondary onClick={onDone}>Cancel</Secondary>
       </div>
     </form>
