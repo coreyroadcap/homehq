@@ -18,7 +18,7 @@ Columns below are logical, not executable DDL. Unless otherwise indicated each t
 - devices: household_id, name, default_member_id, profile_behavior, settings.
 
 ### Calendar
-- calendar_events: household_id, title, description, location, start_at, end_at, all_day, start_date, end_date, time_zone, color, recurrence_rule, created_by, created_at, updated_at.
+- calendar_events: household_id, title, description, location, start_at, end_at, all_day, start_date, end_date, time_zone, color, recurrence_rule, recurrence_detail (extra RRULE parts such as INTERVAL=2;WKST=SU), recurrence_stop, created_by, created_at, updated_at.
 - calendar_event_members: event_id, member_id.
 - calendar_event_exceptions: event_id, original occurrence identity, cancellation/override values.
 - calendar_event_reminders: event_id, reminder offset/configuration.

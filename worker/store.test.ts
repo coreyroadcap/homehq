@@ -127,6 +127,45 @@ describe('household and calendar store', () => {
     expect(value('select start_at from calendar_events where id = ?', moved)).toBe('2026-03-09T15:00:00Z')
   })
 
+  it('stores richer repeat rules beside the plain frequency and reads them back whole', async () => {
+    const recycling = '30000000-0000-4000-8000-000000000010'
+    await saveCalendarEvent(db, {
+      householdId: home, newId: recycling, scope: 'series',
+      data: { ...eventData('Recycling fixture', '2026-12-12T07:00', '2026-12-12T07:30', 'FREQ=WEEKLY;INTERVAL=2', child),
+        recurrence_until: '2027-06-12' },
+    })
+    expect(value('select recurrence_rule from calendar_events where id = ?', recycling)).toBe('FREQ=WEEKLY')
+    expect(value('select recurrence_detail from calendar_events where id = ?', recycling)).toBe('INTERVAL=2;WKST=SU')
+    expect(value('select recurrence_stop from calendar_events where id = ?', recycling)).toBe('2027-06-13T00:00:00')
+    const saved = (await getEvents(db, home)).find(({ id }) => id === recycling)
+    expect(saved?.recurrence_rule).toBe('FREQ=WEEKLY;INTERVAL=2;WKST=SU')
+    expect(saved).not.toHaveProperty('recurrence_detail')
+    // Only real occurrences (every other Saturday) can be edited one at a time.
+    await expect(saveCalendarEvent(db, {
+      householdId: home, newId: '30000000-0000-4000-8000-000000000011', scope: 'occurrence', eventId: recycling,
+      occurrence: '2026-12-19T07:00', data: eventData('Skip fixture', '2026-12-19T07:00', '2026-12-19T07:30', null, child),
+    })).rejects.toThrow('no longer part of the series')
+    await saveCalendarEvent(db, {
+      householdId: home, newId: recycling, scope: 'series', eventId: recycling,
+      data: { ...eventData('Recycling fixture', '2026-12-12T07:00', '2026-12-12T07:30', 'FREQ=WEEKLY', child),
+        recurrence_until: null },
+    })
+    expect(value('select recurrence_detail from calendar_events where id = ?', recycling)).toBeNull()
+    expect(value('select recurrence_stop from calendar_events where id = ?', recycling)).toBeNull()
+  })
+
+  it('rejects unsupported repeat rules and an until before the start', async () => {
+    const id = '30000000-0000-4000-8000-000000000012'
+    await expect(saveCalendarEvent(db, {
+      householdId: home, newId: id, scope: 'series',
+      data: eventData('Bad fixture', '2026-12-12T07:00', '2026-12-12T07:30', 'FREQ=HOURLY', child),
+    })).rejects.toThrow('Choose how often')
+    await expect(saveCalendarEvent(db, {
+      householdId: home, newId: id, scope: 'series',
+      data: { ...eventData('Bad fixture', '2026-12-12T07:00', '2026-12-12T07:30', 'FREQ=DAILY', child), recurrence_until: '2026-12-01' },
+    })).rejects.toThrow('on or after the start')
+  })
+
   it('splits the series for a future edit, and a retry is harmless', async () => {
     const save = () => saveCalendarEvent(db, {
       householdId: home, newId: future, scope: 'future', eventId: weekly, occurrence: '2026-03-08T09:30',

@@ -1,6 +1,7 @@
 // HomeHQ data operations. Ported from the Phase 2 PostgreSQL functions.
 // Each write gathers what it needs first, then applies all changes in one atomic batch.
 import { Temporal } from '@js-temporal/polyfill'
+import { normalizeRule, ruleOccursAt, RuleError, stopFromUntil } from '../shared/recurrence'
 import type {
   CalendarEvent, CalendarEventRow, Device, EventInput, Household, Member, MemberDraft, Scope,
 } from '../shared/schema'
@@ -65,7 +66,23 @@ function toMember(row: Record<string, unknown>): Member {
 }
 
 function toEvent(row: Record<string, unknown>): CalendarEventRow {
-  return { ...row, all_day: Boolean(row.all_day) } as unknown as CalendarEventRow
+  const { recurrence_detail: detail, ...rest } = row
+  const rule = row.recurrence_rule && detail ? `${row.recurrence_rule};${detail}` : row.recurrence_rule
+  return { ...rest, all_day: Boolean(row.all_day), recurrence_rule: rule } as unknown as CalendarEventRow
+}
+
+/** Validates a repeat rule and splits it into the stored frequency and the extra parts. */
+export function repeatRule(rule: string | null | undefined) {
+  let text: string | null
+  try {
+    text = normalizeRule(rule)
+  } catch (error) {
+    if (error instanceof RuleError) throw new UserError(error.message)
+    throw error
+  }
+  if (!text) return { rule: null, base: null, detail: null }
+  const [base, ...detail] = text.split(';')
+  return { rule: text, base, detail: detail.length ? detail.join(';') : null }
 }
 
 // Reads
@@ -213,15 +230,7 @@ export function isOccurrence(event: CalendarEventRow, occurrence: string) {
   if (occurrence < event.start_wall) return false
   if (event.recurrence_stop && occurrence >= event.recurrence_stop) return false
   if (occurrence.slice(11) !== event.start_wall.slice(11)) return false
-  const day = Temporal.PlainDate.from(occurrence.slice(0, 10))
-  const start = Temporal.PlainDate.from(event.start_wall.slice(0, 10))
-  switch (event.recurrence_rule) {
-    case 'FREQ=DAILY': return true
-    case 'FREQ=WEEKLY': return start.until(day).days % 7 === 0
-    case 'FREQ=MONTHLY': return day.day === start.day
-    case 'FREQ=YEARLY': return day.month === start.month && day.day === start.day
-    default: return false
-  }
+  return ruleOccursAt(event.recurrence_rule, event.start_wall, occurrence)
 }
 
 async function getEvent(db: Db, householdId: string, eventId: string) {
@@ -241,21 +250,23 @@ async function writeEvent(
   const start = wall(data.start_wall)
   const end = wall(data.end_wall)
   const allDay = Boolean(data.all_day)
+  const repeat = repeatRule(data.recurrence_rule)
   const stamp = now()
   const memberIds = [...new Set(data.member_ids ?? [])]
   const statements = [
     statement(
       `insert into calendar_events(id, household_id, title, description, location, all_day, start_wall, end_wall,
-         start_at, end_at, time_zone, color, recurrence_rule, recurrence_stop, created_by, created_at, updated_at)
-       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+         start_at, end_at, time_zone, color, recurrence_rule, recurrence_detail, recurrence_stop, created_by,
+         created_at, updated_at)
+       values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
        on conflict (id) do update set title = excluded.title, description = excluded.description,
          location = excluded.location, all_day = excluded.all_day, start_wall = excluded.start_wall,
          end_wall = excluded.end_wall, start_at = excluded.start_at, end_at = excluded.end_at,
          time_zone = excluded.time_zone, color = excluded.color, recurrence_rule = excluded.recurrence_rule,
-         recurrence_stop = excluded.recurrence_stop, updated_at = excluded.updated_at`,
+         recurrence_detail = excluded.recurrence_detail, recurrence_stop = excluded.recurrence_stop, updated_at = excluded.updated_at`,
       id, householdId, data.title.trim(), blank(data.description), blank(data.location), bool(allDay), start, end,
       allDay ? null : instant(start, data.time_zone), allDay ? null : instant(end, data.time_zone),
-      data.time_zone, blank(data.color), blank(data.recurrence_rule), stop, createdBy, stamp, stamp,
+      data.time_zone, blank(data.color), repeat.base, repeat.detail, repeat.rule ? stop : null, createdBy, stamp, stamp,
     ),
     statement('delete from calendar_event_members where event_id = ?', id),
     ...memberIds.map((memberId) => statement(
@@ -287,16 +298,23 @@ export async function saveCalendarEvent(db: Db, input: {
 }): Promise<string> {
   const { householdId, newId, data, scope } = input
   const createdBy = input.createdBy ?? null
+  const start = wall(data.start_wall)
+  const rule = repeatRule(data.recurrence_rule).rule
+  // recurrence_until (inclusive last day) is only sent when the person sets it; otherwise the stop is kept.
+  let chosenStop: string | null | undefined
+  if (data.recurrence_until !== undefined) {
+    const until = typeof data.recurrence_until === 'string' && data.recurrence_until ? wall(`${data.recurrence_until.slice(0, 10)}T00:00`).slice(0, 10) : null
+    if (until && rule && until < start.slice(0, 10)) throw new UserError('Pick an end date for the repeat on or after the start.')
+    chosenStop = until && rule ? stopFromUntil(until) : null
+  }
   if (!input.eventId) {
-    await db.batch(await writeEvent(db, newId, householdId, data, null, createdBy))
+    await db.batch(await writeEvent(db, newId, householdId, data, chosenStop ?? null, createdBy))
     return newId
   }
 
   const event = await getEvent(db, householdId, input.eventId)
   if (!event) throw new UserError('This event is no longer available.')
   const occurrence = input.occurrence ? wall(input.occurrence) : null
-  const start = wall(data.start_wall)
-  const rule = blank(data.recurrence_rule)
 
   if (scope === 'future' && event.recurrence_stop === occurrence && await getEvent(db, householdId, newId)) {
     return newId // The same split was already applied.
@@ -322,7 +340,8 @@ export async function saveCalendarEvent(db: Db, input: {
   }
 
   if (scope === 'future') {
-    const stop = rule && event.recurrence_stop && event.recurrence_stop > start ? event.recurrence_stop : null
+    const stop = chosenStop !== undefined ? chosenStop
+      : rule && event.recurrence_stop && event.recurrence_stop > start ? event.recurrence_stop : null
     const replaced = await overrides(db, event.id, 'and original_start = ?', occurrence)
     const keepExceptions = rule === event.recurrence_rule && start === occurrence && data.time_zone === event.time_zone
     await db.batch([
@@ -343,7 +362,8 @@ export async function saveCalendarEvent(db: Db, input: {
   if (scope === 'series') {
     const anchorsChanged = start !== event.start_wall || rule !== event.recurrence_rule
       || data.time_zone !== event.time_zone
-    const stop = rule && event.recurrence_stop && event.recurrence_stop >= start ? event.recurrence_stop : null
+    const stop = chosenStop !== undefined ? chosenStop
+      : rule && event.recurrence_stop && event.recurrence_stop >= start ? event.recurrence_stop : null
     await db.batch([
       ...(anchorsChanged ? [statement('delete from calendar_event_exceptions where event_id = ?', event.id)] : []),
       ...await writeEvent(db, event.id, householdId, data, stop, createdBy),
