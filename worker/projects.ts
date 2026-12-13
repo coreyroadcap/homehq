@@ -87,8 +87,10 @@ export async function saveProject(db: Db, householdId: string, input: ProjectInp
   return (await getProjects(db, householdId)).find((p) => p.id === input.id)!
 }
 
+/** Deletes a project. Its tasks stay, no longer part of any project. */
 export async function deleteProject(db: Db, householdId: string, id: string) {
   await db.batch([
+    { sql: 'update tasks set project_id = null where household_id = ? and project_id = ?', params: [householdId, id] },
     { sql: 'delete from house_project_dependencies where household_id = ? and (project_id = ? or depends_on_id = ?)', params: [householdId, id, id] },
     { sql: 'delete from house_projects where household_id = ? and id = ?', params: [householdId, id] },
   ])

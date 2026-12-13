@@ -62,6 +62,18 @@ function readPlan(week: unknown, day: unknown) {
   return { weekStart: weekStart as string | null, day: onDay as string | null }
 }
 
+function readId(value: unknown, message: string) {
+  if (value === null || value === undefined) return null
+  if (typeof value !== 'string' || !uuid.test(value)) throw new UserError(message)
+  return value
+}
+
+function readDue(value: unknown) {
+  if (value === null || value === undefined || value === '') return null
+  if (!isDate(value)) throw new UserError('Pick a valid deadline.')
+  return value
+}
+
 export function readNewTask(value: unknown): NewTask {
   if (!value || typeof value !== 'object') throw new UserError('Missing task details.')
   const v = value as Record<string, unknown>
@@ -75,6 +87,7 @@ export function readNewTask(value: unknown): NewTask {
   return {
     id: v.id, title: readTitle(v.title), parent_id: parent as string | null, notes: trimmed(v.notes, 'notes', 4000),
     owner_member_id: owner as string | null, week_start: weekStart, day,
+    project_id: readId(v.project_id, 'Pick a project.'), due_date: readDue(v.due_date),
   }
 }
 
@@ -84,7 +97,10 @@ export function readTaskEdit(value: unknown): TaskEdit {
   if (typeof v.id !== 'string') throw new UserError('Missing task id.')
   const owner = v.owner_member_id ?? null
   if (owner !== null && typeof owner !== 'string') throw new UserError('Pick an owner.')
-  return { id: v.id, title: readTitle(v.title), notes: trimmed(v.notes, 'notes', 4000), owner_member_id: owner as string | null }
+  const edit: TaskEdit = { id: v.id, title: readTitle(v.title), notes: trimmed(v.notes, 'notes', 4000), owner_member_id: owner as string | null }
+  if ('project_id' in v) edit.project_id = readId(v.project_id, 'Pick a project.')
+  if ('due_date' in v) edit.due_date = readDue(v.due_date)
+  return edit
 }
 
 export function readTaskPlan(value: unknown): TaskPlan {
@@ -101,6 +117,12 @@ async function checkOwner(db: Db, householdId: string, ownerId: string | null | 
     'select member_type from household_members where household_id = ? and id = ? and active = 1', householdId, ownerId)
   if (!rows.length) throw new UserError('That owner is no longer in the household.')
   if (rows[0].member_type !== 'adult') throw new UserError('Only an adult can own a task.')
+}
+
+async function checkProject(db: Db, householdId: string, projectId: string | null | undefined) {
+  if (!projectId) return
+  const rows = await db.all('select 1 from house_projects where household_id = ? and id = ?', householdId, projectId)
+  if (!rows.length) throw new UserError('That project no longer exists.')
 }
 
 /** The next sort position at the end of a list (a day, a week's "any day" list, the backlog, or one task's subtasks). */
@@ -130,30 +152,39 @@ export async function createTask(db: Db, householdId: string, input: NewTask, em
   if (input.parent_id) {
     const parent = await findTask(db, householdId, input.parent_id)
     if (parent.parent_id) throw new UserError('Subtasks can’t have their own subtasks.')
+    if (input.project_id) throw new UserError('Subtasks follow their parent task’s project.')
   }
   await checkOwner(db, householdId, input.owner_member_id)
+  await checkProject(db, householdId, input.project_id)
   const weekStart = input.week_start ?? null
   const day = input.day ?? null
   const position = await nextPosition(db, householdId, { parentId: input.parent_id ?? null, weekStart, day })
   const at = now.toISOString()
   await db.batch([
     statement(
-      `insert into tasks (id, household_id, parent_id, title, notes, owner_member_id, week_start, day, sort_order,
-          created_at, created_by, updated_at)
-        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      input.id, householdId, input.parent_id ?? null, input.title, input.notes ?? null, input.owner_member_id ?? null,
-      weekStart, day, position, at, email, at),
+      `insert into tasks (id, household_id, parent_id, project_id, title, notes, owner_member_id, week_start, day, due_date,
+          sort_order, created_at, created_by, updated_at)
+        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      input.id, householdId, input.parent_id ?? null, input.project_id ?? null, input.title, input.notes ?? null,
+      input.owner_member_id ?? null, weekStart, day, input.due_date ?? null, position, at, email, at),
     ...(weekStart ? commitStatements(householdId, input.id, weekStart, now, timeZone) : []),
   ])
   return findTask(db, householdId, input.id)
 }
 
 export async function editTask(db: Db, householdId: string, input: TaskEdit) {
-  await findTask(db, householdId, input.id)
+  const task = await findTask(db, householdId, input.id)
   await checkOwner(db, householdId, input.owner_member_id)
+  const projectId = input.project_id === undefined ? task.project_id : input.project_id
+  if (projectId !== task.project_id) {
+    if (task.parent_id && projectId) throw new UserError('Subtasks follow their parent task’s project.')
+    await checkProject(db, householdId, projectId)
+  }
+  const dueDate = input.due_date === undefined ? task.due_date : input.due_date
   await db.batch([statement(
-    'update tasks set title = ?, notes = ?, owner_member_id = ?, updated_at = ? where household_id = ? and id = ?',
-    input.title, input.notes, input.owner_member_id, new Date().toISOString(), householdId, input.id)])
+    `update tasks set title = ?, notes = ?, owner_member_id = ?, project_id = ?, due_date = ?, updated_at = ?
+      where household_id = ? and id = ?`,
+    input.title, input.notes, input.owner_member_id, projectId, dueDate, new Date().toISOString(), householdId, input.id)])
   return findTask(db, householdId, input.id)
 }
 

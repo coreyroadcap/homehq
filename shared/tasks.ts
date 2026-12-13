@@ -9,6 +9,8 @@ export interface Task {
   household_id: string
   /** Set for a subtask. Subtasks live under their parent and are not planned on their own. */
   parent_id: string | null
+  /** The house project this task is part of. Only top-level tasks belong to a project; subtasks follow their parent. */
+  project_id: string | null
   title: string
   notes: string | null
   owner_member_id: string | null
@@ -17,6 +19,8 @@ export interface Task {
   week_start: string | null
   /** Optional day inside that week. */
   day: string | null
+  /** 'YYYY-MM-DD' the task should be done by, if it has a deadline. */
+  due_date: string | null
   sort_order: number
   completed_at: string | null
   completed_by: string | null
@@ -49,6 +53,8 @@ export interface NewTask {
   owner_member_id?: string | null
   week_start?: string | null
   day?: string | null
+  project_id?: string | null
+  due_date?: string | null
 }
 
 export interface TaskEdit {
@@ -56,6 +62,9 @@ export interface TaskEdit {
   title: string
   notes: string | null
   owner_member_id: string | null
+  /** Left out by older app versions: the saved project and deadline stay as they are. */
+  project_id?: string | null
+  due_date?: string | null
 }
 
 export interface TaskPlan {
@@ -124,4 +133,26 @@ export function summarizeWeek(commitments: Commitment[], weekStart: string): Wee
     }
   }
   return summary
+}
+
+export interface ProjectProgress {
+  total: number
+  done: number
+  /** Earliest deadline among the open tasks. */
+  nextDue: string | null
+  overdue: number
+}
+
+/** Progress of one project's tasks. Dropped tasks and subtasks don't count; each task counts once. */
+export function projectProgress(tasks: Task[], projectId: string, today: string): ProjectProgress {
+  const progress: ProjectProgress = { total: 0, done: 0, nextDue: null, overdue: 0 }
+  for (const t of tasks) {
+    if (t.project_id !== projectId || t.parent_id || t.status === 'dropped') continue
+    progress.total += 1
+    if (t.status === 'done') { progress.done += 1; continue }
+    if (!t.due_date) continue
+    if (t.due_date < today) progress.overdue += 1
+    if (!progress.nextDue || t.due_date < progress.nextDue) progress.nextDue = t.due_date
+  }
+  return progress
 }

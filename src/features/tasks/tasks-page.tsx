@@ -8,7 +8,9 @@ import { dateLabel } from '@/features/calendar/calendar'
 import { useHousehold, useMembers, type Household, type Member } from '@/features/household/household'
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
 import { addDays, isDate, isSunday, summarizeWeek, sundayOf, type Commitment, type Task, type TaskPlan } from '@shared/tasks'
-import { buildBoard, useTaskAction, useTasks, useToday, type TaskAction, type TaskBoard } from './tasks'
+import type { HouseProject } from '@shared/projects'
+import { useProjects } from '@/features/projects/projects'
+import { buildBoard, dueLabel, relativeWeek, useTaskAction, useTasks, useToday, type TaskAction, type TaskBoard } from './tasks'
 import { SortableList } from './sortable-list'
 
 export function TasksPage() {
@@ -35,9 +37,12 @@ function Secondary({ className, ...props }: ComponentProps<'button'>) {
 interface Undo { label: string; action: TaskAction }
 
 /** Everything a task row needs, passed down once instead of through every component. */
-interface Ctx {
+export interface Ctx {
   board: TaskBoard
   adults: Member[]
+  projects: HouseProject[]
+  /** Set when the list is one project's tasks: rows then show where each task is planned instead of its project. */
+  inProject?: boolean
   today: string
   run: (action: TaskAction, undo?: Undo) => void
   open: string | null
@@ -50,17 +55,10 @@ const weekLabel = (weekStart: string) => {
   return `${dateLabel(weekStart, { month: 'short', day: 'numeric' })} – ${dateLabel(end, sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`
 }
 
-function relativeWeek(weekStart: string, today: string) {
-  const current = sundayOf(today)
-  if (weekStart === current) return 'This week'
-  if (weekStart === addDays(current, 7)) return 'Next week'
-  if (weekStart === addDays(current, -7)) return 'Last week'
-  return null
-}
-
 function Tasks({ household }: { household: Household }) {
   const query = useTasks(household.id)
   const members = useMembers(household.id)
+  const projects = useProjects(household.id)
   const action = useTaskAction(household.id)
   const today = useToday(household.time_zone)
   const [params, setParams] = useSearchParams()
@@ -91,7 +89,7 @@ function Tasks({ household }: { household: Household }) {
     action.mutate(next)
     setUndo(nextUndo ?? null)
   }
-  const ctx: Ctx = { board, adults, today, run, open, setOpen }
+  const ctx: Ctx = { board, adults, projects: projects.data ?? [], today, run, open, setOpen }
 
   const go = (next: Record<string, string | null>) => {
     const merged = new URLSearchParams(params)
@@ -352,9 +350,9 @@ function BacklogView({ ctx, thisWeek }: { ctx: Ctx; thisWeek: string }) {
   )
 }
 
-function TaskList({ ctx, tasks, quickPlan }: { ctx: Ctx; tasks: Task[]; quickPlan?: string }) {
+export function TaskList({ ctx, tasks, quickPlan, sortable = true }: { ctx: Ctx; tasks: Task[]; quickPlan?: string; sortable?: boolean }) {
   return (
-    <SortableList items={tasks} sortable={(t) => t.status === 'open'} label={(t) => t.title}
+    <SortableList items={tasks} sortable={(t) => sortable && t.status === 'open'} label={(t) => t.title}
       onReorder={(ids) => ctx.run({ kind: 'reorder', ids })}
       render={(task, handle) => <TaskRow ctx={ctx} task={task} handle={handle} quickPlan={quickPlan} />} />
   )
@@ -376,7 +374,16 @@ function TaskRow({ ctx, task, handle, quickPlan }: { ctx: Ctx; task: Task; handl
   const done = task.status === 'done'
   const toggle = (value: boolean) => ctx.run({ kind: 'done', id: task.id, done: value },
     value ? { label: `Done: “${task.title}”`, action: { kind: 'done', id: task.id, done: false } } : undefined)
+  const project = !ctx.inProject && task.project_id ? ctx.projects.find((p) => p.id === task.project_id) : null
+  const where = !ctx.inProject || done ? null
+    : task.week_start ? [relativeWeek(task.week_start, ctx.today) ?? `Week of ${dateLabel(task.week_start, { month: 'short', day: 'numeric' })}`,
+      task.day && dateLabel(task.day, { weekday: 'short' })].filter(Boolean).join(', ')
+      : 'Backlog'
+  const overdue = !done && !!task.due_date && task.due_date < ctx.today
   const meta = [
+    !done && task.due_date ? dueLabel(task.due_date, ctx.today) : null,
+    where,
+    project?.title,
     owner?.display_name,
     subtasks.length ? `${subtasks.filter((s) => s.status === 'done').length}/${subtasks.length} steps` : null,
     done && task.completed_by ? `Done by ${nameFromEmail(task.completed_by)}` : null,
@@ -388,7 +395,12 @@ function TaskRow({ ctx, task, handle, quickPlan }: { ctx: Ctx; task: Task; handl
         <Check checked={done} label={`${task.title} done`} onChange={toggle} />
         <button type="button" aria-expanded={expanded} onClick={() => ctx.setOpen(expanded ? null : task.id)} className="min-h-11 flex-1 py-2 text-left">
           <span className={cn('block font-medium', done && 'text-muted-foreground line-through')}>{task.title}</span>
-          {meta.length > 0 && <span className="block text-xs text-muted-foreground">{meta.join(' · ')}</span>}
+          {meta.length > 0 && (
+            <span className="block text-xs text-muted-foreground">
+              {overdue && <span className="font-semibold text-red-700 dark:text-red-300">{meta.shift()}{meta.length ? ' · ' : ''}</span>}
+              {meta.join(' · ')}
+            </span>
+          )}
         </button>
         {quickPlan && task.status === 'open' && (
           <Secondary className="min-h-9 shrink-0 px-2 text-xs" onClick={() => ctx.run({ kind: 'plan', plan: { id: task.id, week_start: quickPlan, day: null } },
@@ -406,9 +418,14 @@ function TaskDetail({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: T
   const [title, setTitle] = useState(task.title)
   const [notes, setNotes] = useState(task.notes ?? '')
   const [owner, setOwner] = useState(task.owner_member_id ?? '')
+  const [due, setDue] = useState(task.due_date ?? '')
+  const [project, setProject] = useState(task.project_id ?? '')
   const [confirmDelete, setConfirmDelete] = useState(false)
-  const ids = { title: useId(), notes: useId(), owner: useId(), week: useId(), day: useId() }
+  const ids = { title: useId(), notes: useId(), owner: useId(), week: useId(), day: useId(), due: useId(), project: useId() }
   const dirty = title.trim() !== task.title || (notes.trim() || null) !== task.notes || (owner || null) !== task.owner_member_id
+    || (due || null) !== task.due_date || (project || null) !== task.project_id
+  const projectChoices = ctx.projects.filter((p) => p.status !== 'done' || p.id === task.project_id)
+    .sort((a, b) => a.title.localeCompare(b.title))
   const thisWeek = sundayOf(ctx.today)
   const weeks = [null, thisWeek, addDays(thisWeek, 7), addDays(thisWeek, 14), addDays(thisWeek, 21)]
   if (task.week_start && !weeks.includes(task.week_start)) weeks.push(task.week_start)
@@ -416,7 +433,10 @@ function TaskDetail({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: T
   function save(event: FormEvent) {
     event.preventDefault()
     if (!title.trim()) return
-    ctx.run({ kind: 'edit', task: { id: task.id, title: title.trim(), notes: notes.trim() || null, owner_member_id: owner || null } })
+    ctx.run({ kind: 'edit', task: {
+      id: task.id, title: title.trim(), notes: notes.trim() || null, owner_member_id: owner || null,
+      due_date: due || null, project_id: project || null,
+    } })
   }
   const plan = (week_start: string | null, day: string | null) => ctx.run({ kind: 'plan', plan: { id: task.id, week_start, day } },
     { label: `Moved “${task.title}”`, action: { kind: 'plan', plan: { id: task.id, week_start: task.week_start, day: task.day, undo: true } } })
@@ -434,6 +454,22 @@ function TaskDetail({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: T
             <option value="">Anyone</option>
             {ctx.adults.map((m) => <option key={m.id} value={m.id}>{m.display_name}</option>)}
           </select>
+        </div>
+        <div className="grid grid-cols-2 gap-2">
+          <div className="field">
+            <div className="flex items-baseline justify-between gap-2">
+              <label htmlFor={ids.due}>Deadline</label>
+              {due && <button type="button" className="text-xs font-medium text-primary" onClick={() => setDue('')}>Clear</button>}
+            </div>
+            <input id={ids.due} type="date" value={due} onChange={(e) => setDue(e.target.value)} className="control" />
+          </div>
+          <div className="field">
+            <label htmlFor={ids.project}>Project</label>
+            <select id={ids.project} value={project} onChange={(e) => setProject(e.target.value)} className="control">
+              <option value="">None</option>
+              {projectChoices.map((p) => <option key={p.id} value={p.id}>{p.title}</option>)}
+            </select>
+          </div>
         </div>
         <div className="field">
           <label htmlFor={ids.notes}>Notes</label>

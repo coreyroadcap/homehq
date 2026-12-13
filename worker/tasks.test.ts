@@ -3,10 +3,11 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import {
-  createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskPlan, reorderTasks, setTaskDone, setTaskDropped,
+  createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskEdit, readTaskPlan, reorderTasks, setTaskDone, setTaskDropped,
 } from './tasks'
 import type { Db, Value } from './store'
-import { addDays, summarizeWeek, sundayOf } from '../shared/tasks'
+import { deleteProject, saveProject } from './projects'
+import { addDays, projectProgress, summarizeWeek, sundayOf } from '../shared/tasks'
 
 const dir = new URL('../migrations/', import.meta.url)
 const files = readdirSync(dir).filter((n) => n.endsWith('.sql')).sort()
@@ -158,6 +159,63 @@ describe('weekly tasks', () => {
     await createTask(db, home, { id: id(2), title: 'Child', parent_id: id(1) }, null)
     await deleteTask(db, home, id(1))
     expect(await getTasks(db, home)).toEqual({ tasks: [], commitments: [] })
+  })
+})
+
+describe('project tasks', () => {
+  const projectId = '70000000-0000-4000-8000-000000000001'
+  const addProject = (db: Db, household = home) => saveProject(db, household, {
+    id: projectId, title: 'Kids’ bathroom', priority: 'must', status: 'in_progress', target: '2027-03-01', notes: null, depends_on: [],
+  }, null)
+
+  it('creates tasks in a project with deadlines and counts progress once per task', async () => {
+    const { db } = setup()
+    await addProject(db)
+    await createTask(db, home, readNewTask({ id: id(1), title: 'Pick tile', project_id: projectId, due_date: '2026-12-20' }), null)
+    await createTask(db, home, readNewTask({ id: id(2), title: 'Order vanity', project_id: projectId, due_date: '2026-12-10' }), null)
+    await createTask(db, home, readNewTask({ id: id(3), title: 'Grout', project_id: projectId, week_start: week }), null)
+    await createTask(db, home, readNewTask({ id: id(4), title: 'Step', parent_id: id(1) }), null)
+    await createTask(db, home, readNewTask({ id: id(5), title: 'Not in it' }), null)
+    await setTaskDone(db, home, id(3), true, null)
+    await setTaskDone(db, home, id(4), true, null)
+    const { tasks } = await getTasks(db, home)
+    expect(tasks.find((t) => t.id === id(1))).toMatchObject({ project_id: projectId, due_date: '2026-12-20', week_start: null })
+    expect(projectProgress(tasks, projectId, '2026-12-13')).toEqual({ total: 3, done: 1, nextDue: '2026-12-10', overdue: 1 })
+
+    await setTaskDropped(db, home, id(2), true, null)
+    expect(projectProgress((await getTasks(db, home)).tasks, projectId, '2026-12-13'))
+      .toEqual({ total: 2, done: 1, nextDue: '2026-12-20', overdue: 0 })
+  })
+
+  it('checks projects and deadlines', async () => {
+    const { db } = setup()
+    await addProject(db)
+    expect(() => readNewTask({ id: id(1), title: 'X', due_date: '2026-02-30' })).toThrow(/deadline/)
+    await expect(createTask(db, home, { id: id(1), title: 'X', project_id: '70000000-0000-4000-8000-000000000009' }, null))
+      .rejects.toThrow(/project no longer exists/)
+    await createTask(db, otherHome, { id: id(2), title: 'Theirs' }, null)
+    await expect(createTask(db, otherHome, { id: id(3), title: 'Y', project_id: projectId }, null)).rejects.toThrow(/project no longer exists/)
+    await createTask(db, home, { id: id(4), title: 'Parent', project_id: projectId }, null)
+    await expect(createTask(db, home, { id: id(5), title: 'Sub', parent_id: id(4), project_id: projectId }, null)).rejects.toThrow(/follow/)
+  })
+
+  it('moves a task between projects and keeps project and deadline when an older app edits it', async () => {
+    const { db } = setup()
+    await addProject(db)
+    await createTask(db, home, { id: id(1), title: 'Loose' }, null)
+    await editTask(db, home, readTaskEdit({ id: id(1), title: 'Loose', notes: null, owner_member_id: null, project_id: projectId, due_date: '2027-01-05' }))
+    let task = await editTask(db, home, readTaskEdit({ id: id(1), title: 'Renamed', notes: null, owner_member_id: null }))
+    expect(task).toMatchObject({ title: 'Renamed', project_id: projectId, due_date: '2027-01-05' })
+    task = await editTask(db, home, readTaskEdit({ id: id(1), title: 'Renamed', notes: null, owner_member_id: null, project_id: null, due_date: '' }))
+    expect(task).toMatchObject({ project_id: null, due_date: null })
+  })
+
+  it('keeps tasks when their project is deleted', async () => {
+    const { db } = setup()
+    await addProject(db)
+    await createTask(db, home, { id: id(1), title: 'Pick tile', project_id: projectId, week_start: week }, null)
+    await deleteProject(db, home, projectId)
+    expect((await getTasks(db, home)).tasks[0]).toMatchObject({ id: id(1), project_id: null, week_start: week })
   })
 })
 
