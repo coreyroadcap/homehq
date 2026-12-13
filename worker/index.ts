@@ -7,6 +7,10 @@ import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
 import { getQuestionnaire, saveFeatureVote } from './questionnaire'
 import { deleteProject, getProjects, readProjectInput, saveProject } from './projects'
 import {
+  completeItem, deleteGroup, deleteItem, deleteLogEntry, getMaintenance, readCompletion, readGroupInput, readItemInput,
+  saveGroup, saveItem, spreadGroup,
+} from './maintenance'
+import {
   createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskEdit, readTaskPlan, reorderTasks,
   setTaskDone, setTaskDropped,
 } from './tasks'
@@ -83,6 +87,13 @@ const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unk
   set_task_done: (db, a, email) => setTaskDone(db, text(a, 'p_household_id'), text(a, 'p_task_id'), a.p_done === true, email),
   set_task_dropped: (db, a, email) => setTaskDropped(db, text(a, 'p_household_id'), text(a, 'p_task_id'), a.p_dropped === true, email),
   delete_task: (db, a) => deleteTask(db, text(a, 'p_household_id'), text(a, 'p_task_id')),
+  save_maintenance_group: (db, a) => saveGroup(db, text(a, 'p_household_id'), readGroupInput(a.p_group)),
+  delete_maintenance_group: (db, a) => deleteGroup(db, text(a, 'p_household_id'), text(a, 'p_group_id')),
+  save_maintenance_item: (db, a) => saveItem(db, text(a, 'p_household_id'), readItemInput(a.p_item)),
+  delete_maintenance_item: (db, a) => deleteItem(db, text(a, 'p_household_id'), text(a, 'p_item_id')),
+  complete_maintenance_item: (db, a, email) => completeItem(db, text(a, 'p_household_id'), readCompletion(a.p_entry), email),
+  delete_maintenance_entry: (db, a) => deleteLogEntry(db, text(a, 'p_household_id'), text(a, 'p_entry_id')),
+  spread_maintenance_group: (db, a) => spreadGroup(db, text(a, 'p_household_id'), text(a, 'p_group_id'), a.p_start),
   save_feature_vote: (db, a, email) => saveFeatureVote(db, email, {
     questionId: text(a, 'p_question_id'), choice: a.p_choice, comment: a.p_comment,
   }),
@@ -101,6 +112,7 @@ async function handleApi(request: Request, env: Env, url: URL, email: string) {
       if (parts.length === 3 && parts[2] === 'members') return json(await getMembers(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'events') return json(await getEvents(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'tasks') return json(await getTasks(db, parts[1]))
+      if (parts.length === 3 && parts[2] === 'maintenance') return json(await getMaintenance(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'projects') return json(await getProjects(db, parts[1]))
       if (parts.length === 3 && parts[2] === 'weather') return json(await getWeather(db, parts[1], outbound))
       if (parts.length === 4 && parts[2] === 'devices') return json(await getDevice(db, parts[1], parts[3]))

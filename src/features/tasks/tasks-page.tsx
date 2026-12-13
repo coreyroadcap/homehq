@@ -12,6 +12,7 @@ import type { HouseProject } from '@shared/projects'
 import { useProjects } from '@/features/projects/projects'
 import { buildBoard, dueLabel, relativeWeek, useTaskAction, useTasks, useToday, type TaskAction, type TaskBoard } from './tasks'
 import { SortableList } from './sortable-list'
+import { MaintenanceDue } from '@/features/maintenance/maintenance-due'
 
 export function TasksPage() {
   const household = useHousehold()
@@ -113,7 +114,7 @@ function Tasks({ household }: { household: Household }) {
 
       {view === 'backlog' ? <BacklogView ctx={ctx} thisWeek={thisWeek} />
         : day && day >= week && day <= addDays(week, 6) ? <DayView ctx={ctx} week={week} day={day} go={go} />
-          : <WeekView ctx={ctx} week={week} thisWeek={thisWeek} commitments={query.data.commitments} go={go} />}
+          : <WeekView ctx={ctx} householdId={household.id} week={week} thisWeek={thisWeek} commitments={query.data.commitments} go={go} />}
 
       {action.error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
         Not saved. {action.error.message}
@@ -153,8 +154,8 @@ function QuickAdd({ placeholder, onAdd }: { placeholder: string; onAdd: (title: 
 const newTask = (title: string, plan: Pick<TaskPlan, 'week_start' | 'day'>): TaskAction =>
   ({ kind: 'create', task: { id: crypto.randomUUID(), title, ...plan } })
 
-function WeekView({ ctx, week, thisWeek, commitments, go }: {
-  ctx: Ctx; week: string; thisWeek: string; commitments: Commitment[]
+function WeekView({ ctx, householdId, week, thisWeek, commitments, go }: {
+  ctx: Ctx; householdId: string; week: string; thisWeek: string; commitments: Commitment[]
   go: (next: Record<string, string | null>) => void
 }) {
   const { anyDay, days } = ctx.board.week(week)
@@ -187,6 +188,8 @@ function WeekView({ ctx, week, thisWeek, commitments, go }: {
             summary.added > 0 && `Added during the week: ${summary.addedDone} of ${summary.added} done`].filter(Boolean).join(' · ')}
         </p>
       )}
+
+      <MaintenanceDue householdId={householdId} today={ctx.today} week={week} variant="section" />
 
       <section aria-labelledby="any-day" className="space-y-2">
         <h3 id="any-day" className="font-semibold">Any day <span className="text-sm font-normal text-muted-foreground">{anyDay.length || ''}</span></h3>
