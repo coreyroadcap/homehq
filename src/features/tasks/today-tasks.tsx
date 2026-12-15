@@ -18,7 +18,7 @@ export function TodayTasks({ householdId, today }: { householdId: string; today:
       <div className="flex items-center justify-between gap-2">
         <h2 className="text-lg font-semibold">Today’s tasks</h2>
         <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline"
-          to={`/tasks?day=${today}`}>Plan today</Link>
+          to={`/todo?day=${today}`}>Plan today</Link>
       </div>
       {query.isPending ? <Loading>Loading tasks…</Loading>
         : query.error ? <p className="text-sm text-muted-foreground">Tasks could not be loaded.</p>
@@ -37,12 +37,12 @@ export function TodayTasks({ householdId, today }: { householdId: string; today:
           ) : <p className="text-sm text-muted-foreground">Nothing planned for today.</p>}
       {anyDayLeft > 0 && (
         <p className="text-sm text-muted-foreground">
-          <Link className="underline" to="/tasks">{anyDayLeft} more this week</Link> without a day.
+          <Link className="underline" to="/todo">{anyDayLeft} more this week</Link> without a day.
         </p>
       )}
       {board.needsDecision.length > 0 && (
         <p className="text-sm text-amber-800 dark:text-amber-200">
-          <Link className="underline" to="/tasks">{board.needsDecision.length} unfinished from earlier weeks</Link> {board.needsDecision.length === 1 ? 'needs' : 'need'} a decision.
+          <Link className="underline" to="/todo">{board.needsDecision.length} unfinished from earlier weeks</Link> {board.needsDecision.length === 1 ? 'needs' : 'need'} a decision.
         </p>
       )}
       {action.error && <p role="alert" className="text-sm text-red-700 dark:text-red-300">Not saved. {action.error.message}</p>}

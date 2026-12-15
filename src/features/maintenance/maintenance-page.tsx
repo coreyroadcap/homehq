@@ -1,10 +1,10 @@
 import { useId, useState, type ComponentProps, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { cn } from '@/lib/utils'
 import { dateLabel } from '@/features/calendar/calendar'
-import { useHousehold, useMembers, type Household, type Member } from '@/features/household/household'
+import { useMembers, type Household, type Member } from '@/features/household/household'
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
 import { useToday } from '@/features/tasks/tasks'
 import {
@@ -18,23 +18,6 @@ import { AssetsView } from './assets-view'
 import { ScheduleFields } from './schedule-fields'
 import { draftOf, firstSeasonalDue, lastDoneLabel, scheduleInput, useMaintenance, useMaintenanceAction, type MaintenanceAction, type ScheduleDraft } from './maintenance'
 
-export function MaintenancePage() {
-  const household = useHousehold()
-  return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold sm:text-3xl">Maintenance</h1>
-        <p className="text-muted-foreground">Routines that repeat, like filters or cleaning each bathroom, and the things in and around the house they look after.</p>
-      </header>
-      {household.isPending ? <Loading>Loading the household…</Loading>
-        : household.error ? <ErrorMessage message={`The household could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
-          : household.data?.setup_step !== 4 ? (
-            <p>Finish <Link className="font-medium text-primary underline" to="/settings">household setup</Link> first.</p>
-          ) : <Maintenance household={household.data} />}
-    </div>
-  )
-}
-
 export interface Ctx {
   data: MaintenanceData
   today: string
@@ -47,7 +30,8 @@ export interface Ctx {
 export const Secondary = ({ className, ...props }: ComponentProps<'button'>) =>
   <button type="button" className={cn('secondary', className)} {...props} />
 
-function Maintenance({ household }: { household: Household }) {
+/** Routines that repeat and the things they look after. */
+export function UpkeepBoard({ household }: { household: Household }) {
   const query = useMaintenance(household.id)
   const members = useMembers(household.id)
   const action = useMaintenanceAction(household.id)

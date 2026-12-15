@@ -13,7 +13,7 @@ import {
 } from './maintenance'
 import {
   createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskEdit, readTaskPlan, reorderTasks,
-  setTaskDone, setTaskDropped,
+  promoteTaskToProject, setTaskDone, setTaskDropped,
 } from './tasks'
 
 interface Env extends AccessEnv {
@@ -88,6 +88,8 @@ const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unk
   set_task_done: (db, a, email) => setTaskDone(db, text(a, 'p_household_id'), text(a, 'p_task_id'), a.p_done === true, email),
   set_task_dropped: (db, a, email) => setTaskDropped(db, text(a, 'p_household_id'), text(a, 'p_task_id'), a.p_dropped === true, email),
   delete_task: (db, a) => deleteTask(db, text(a, 'p_household_id'), text(a, 'p_task_id')),
+  promote_task_to_project: (db, a, email) => promoteTaskToProject(db, text(a, 'p_household_id'), text(a, 'p_task_id'),
+    text(a, 'p_project_id'), email),
   save_maintenance_group: (db, a) => saveGroup(db, text(a, 'p_household_id'), readGroupInput(a.p_group)),
   delete_maintenance_group: (db, a) => deleteGroup(db, text(a, 'p_household_id'), text(a, 'p_group_id')),
   save_maintenance_item: (db, a) => saveItem(db, text(a, 'p_household_id'), readItemInput(a.p_item)),

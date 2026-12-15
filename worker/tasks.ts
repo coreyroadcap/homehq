@@ -1,6 +1,6 @@
 // Tasks planned weekly. Each write gathers what it needs, then applies its changes in one atomic batch.
 import {
-  inWeek, isDate, isSunday, type Commitment, type NewTask, type Task, type TaskEdit, type TaskList, type TaskPlan,
+  inWeek, isDate, isSunday, sundayOf, type Commitment, type NewTask, type Task, type TaskEdit, type TaskList, type TaskPlan,
 } from '../shared/tasks'
 import { UserError, type Db, type Statement } from './store'
 
@@ -280,3 +280,50 @@ export async function deleteTask(db: Db, householdId: string, id: string) {
     statement('delete from tasks where household_id = ? and id = ?', householdId, id),
   ])
 }
+
+/**
+ * Turns a task with steps into a house project: the steps become the project's tasks and the task itself goes away.
+ * Open steps take over the task's week (and day) when it was planned for this week or later; otherwise they wait
+ * unplanned. The task's deadline becomes the project's target and its notes the project's notes.
+ */
+export async function promoteTaskToProject(db: Db, householdId: string, taskId: string, projectId: string,
+  email: string | null, now = new Date()) {
+  if (!uuid.test(projectId)) throw new UserError('Missing project id.')
+  const task = await findTask(db, householdId, taskId)
+  if (task.parent_id) throw new UserError('Only a whole task can become a project, not one of its steps.')
+  if (task.project_id) throw new UserError('That task is already part of a project.')
+  if (task.status !== 'open') throw new UserError('Reopen the task before turning it into a project.')
+  if (task.title.length > 120) throw new UserError('Shorten the task’s name to 120 characters first.')
+  if (task.notes && task.notes.length > 2000) throw new UserError('Shorten the task’s notes to 2,000 characters first.')
+  const steps = await db.all<Task>(
+    'select * from tasks where household_id = ? and parent_id = ? order by sort_order, created_at', householdId, taskId)
+  if (!steps.length) throw new UserError('Add steps to the task first. They become the project’s tasks.')
+  if ((await db.all('select 1 from house_projects where id = ?', projectId)).length) throw new UserError('That project already exists.')
+
+  const timeZone = await timeZoneOf(db, householdId)
+  const currentWeek = sundayOf(localDate(now, timeZone))
+  const keepWeek = task.week_start && task.week_start >= currentWeek ? task.week_start : null
+  const keepDay = keepWeek ? task.day : null
+  let position = await nextPosition(db, householdId, { parentId: null, weekStart: keepWeek, day: keepDay })
+  const at = now.toISOString()
+  const started = !!keepWeek || steps.some((s) => s.status === 'done')
+  const statements: Statement[] = [statement(
+    `insert into house_projects (id, household_id, title, priority, status, target, notes, created_at, updated_at, updated_by)
+      values (?, ?, ?, 'must', ?, ?, ?, ?, ?, ?)`,
+    projectId, householdId, task.title, started ? 'in_progress' : 'not_started', task.due_date, task.notes, at, at, email)]
+  for (const step of steps) {
+    const planned = step.status === 'open' && keepWeek
+    statements.push(statement(
+      `update tasks set parent_id = null, project_id = ?, owner_member_id = coalesce(owner_member_id, ?),
+          week_start = ?, day = ?, sort_order = ?, updated_at = ? where household_id = ? and id = ?`,
+      projectId, task.owner_member_id, planned ? keepWeek : null, planned ? keepDay : null, position++, at, householdId, step.id))
+    if (planned) statements.push(...commitStatements(householdId, step.id, keepWeek, now, timeZone))
+  }
+  statements.push(
+    statement('delete from task_commitments where household_id = ? and task_id = ?', householdId, taskId),
+    statement('delete from tasks where household_id = ? and id = ?', householdId, taskId),
+  )
+  await db.batch(statements)
+  return { project_id: projectId }
+}
+

@@ -3,10 +3,8 @@
 export const pages = [
   { key: 'home', to: '/', label: 'Home', description: 'Upcoming events and today’s tasks' },
   { key: 'calendar', to: '/calendar', label: 'Calendar', description: 'Family events by month or as a list' },
-  { key: 'tasks', to: '/tasks', label: 'Tasks', description: 'This week’s plan and the backlog' },
+  { key: 'todo', to: '/todo', label: 'To-do', description: 'This week’s plan, projects and upkeep' },
   { key: 'weather', to: '/weather', label: 'Weather', description: 'Today in detail and the 7-day forecast' },
-  { key: 'projects', to: '/projects', label: 'Projects', description: 'House projects and what they depend on' },
-  { key: 'maintenance', to: '/maintenance', label: 'Maintenance', description: 'Recurring upkeep and cleaning routines' },
   { key: 'settings', to: '/settings', label: 'Settings', description: 'Your profile, the household and this device' },
   { key: 'questionnaire', to: '/questionnaire', label: 'Questionnaire', description: 'Vote on planned features' },
 ] as const
@@ -16,7 +14,7 @@ export type Page = (typeof pages)[number]
 
 /** The bar holds this many chosen tabs, plus More. */
 export const tabCount = 4
-export const defaultTabs: PageKey[] = ['home', 'calendar', 'tasks', 'weather']
+export const defaultTabs: PageKey[] = ['home', 'calendar', 'todo', 'weather']
 
 const keys = new Set<string>(pages.map(({ key }) => key))
 
@@ -28,9 +26,24 @@ export function validTabs(value: unknown): PageKey[] | null {
   return value as PageKey[]
 }
 
-/** Reads a stored tab bar ('home,calendar,tasks,weather'). Missing or outdated values fall back to the default. */
+/** Tasks, Projects and Maintenance became the three views of To-do (Dec 2026). */
+const mergedIntoTodo = new Set(['tasks', 'projects', 'maintenance'])
+
+/**
+ * Reads a stored tab bar ('home,calendar,todo,weather'). Bars saved before To-do existed keep their order with
+ * To-do where the first of Tasks/Projects/Maintenance was, and freed slots fill from the default bar.
+ * Anything else that doesn't parse falls back to the default.
+ */
 export function parseTabs(stored: string | null | undefined): PageKey[] {
-  return (stored && validTabs(stored.split(','))) || defaultTabs
+  if (!stored) return defaultTabs
+  const keys = [...new Set(stored.split(',').map((key) => (mergedIntoTodo.has(key) ? 'todo' : key)))]
+  if (keys.length < tabCount && keys.every((key) => pages.some((page) => page.key === key))) {
+    for (const key of [...defaultTabs, ...pages.map((page) => page.key)]) {
+      if (keys.length === tabCount) break
+      if (!keys.includes(key)) keys.push(key)
+    }
+  }
+  return validTabs(keys) || defaultTabs
 }
 
 export function pageFor(key: PageKey): Page {
