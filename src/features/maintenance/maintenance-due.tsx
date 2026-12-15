@@ -29,10 +29,10 @@ export function MaintenanceDue({ householdId, today, week = sundayOf(today), var
     <>
       <div className="flex items-center justify-between gap-2">
         <h2 className={variant === 'card' ? 'text-lg font-semibold' : 'font-semibold'}>
-          Maintenance {variant === 'section' ? 'this week' : 'due'}
+          Upkeep {variant === 'section' ? 'this week' : 'due'}
           <span className="ml-2 text-sm font-normal text-muted-foreground">{left ? `${left} to do` : 'All done'}</span>
         </h2>
-        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline" to="/maintenance">
+        <Link className="inline-flex min-h-11 items-center text-sm font-medium text-primary underline-offset-4 hover:underline" to="/todo/upkeep">
           All routines
         </Link>
       </div>
@@ -47,6 +47,6 @@ export function MaintenanceDue({ householdId, today, week = sundayOf(today), var
     </>
   )
   return variant === 'card'
-    ? <section className="panel space-y-2" aria-label="Maintenance due">{content}</section>
-    : <section className="space-y-2" aria-label="Maintenance this week">{content}</section>
+    ? <section className="panel space-y-2" aria-label="Upkeep due">{content}</section>
+    : <section className="space-y-2" aria-label="Upkeep this week">{content}</section>
 }

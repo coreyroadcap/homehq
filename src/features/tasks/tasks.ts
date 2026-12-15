@@ -149,3 +149,16 @@ export function relativeWeek(weekStart: string, today: string) {
   if (weekStart === addDays(current, -7)) return 'Last week'
   return null
 }
+
+/** Turns a task with steps into a house project (its steps become the project's tasks). */
+export function usePromoteTask(householdId: string) {
+  const client = useQueryClient()
+  return useMutation({
+    mutationFn: (taskId: string) => apiRpc('promote_task_to_project',
+      { p_household_id: householdId, p_task_id: taskId, p_project_id: crypto.randomUUID() }),
+    onSettled: () => Promise.all([
+      client.invalidateQueries({ queryKey: tasksKey(householdId) }),
+      client.invalidateQueries({ queryKey: ['projects', householdId] }),
+    ]),
+  })
+}

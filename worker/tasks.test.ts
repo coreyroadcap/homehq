@@ -3,10 +3,10 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
 import { describe, expect, it } from 'vitest'
 import {
-  createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskEdit, readTaskPlan, reorderTasks, setTaskDone, setTaskDropped,
+  createTask, deleteTask, editTask, getTasks, planTask, readNewTask, readTaskEdit, readTaskPlan, reorderTasks, promoteTaskToProject, setTaskDone, setTaskDropped,
 } from './tasks'
 import type { Db, Value } from './store'
-import { deleteProject, saveProject } from './projects'
+import { deleteProject, getProjects, saveProject } from './projects'
 import { addDays, projectProgress, summarizeWeek, sundayOf } from '../shared/tasks'
 
 const dir = new URL('../migrations/', import.meta.url)
@@ -216,6 +216,53 @@ describe('project tasks', () => {
     await createTask(db, home, { id: id(1), title: 'Pick tile', project_id: projectId, week_start: week }, null)
     await deleteProject(db, home, projectId)
     expect((await getTasks(db, home)).tasks[0]).toMatchObject({ id: id(1), project_id: null, week_start: week })
+  })
+})
+
+describe('turning a task into a project', () => {
+  const projectId = '70000000-0000-4000-8000-000000000002'
+
+  it('moves the steps into a new project, keeping this week’s plan, and removes the task', async () => {
+    const { db } = setup()
+    await createTask(db, home, { id: id(1), title: 'Living room ceiling', notes: 'Flat white', owner_member_id: adult,
+      week_start: week, day: '2026-12-16', due_date: '2027-01-10' }, null, saturdayEvening)
+    await createTask(db, home, { id: id(2), title: 'Sand', parent_id: id(1) }, null)
+    await createTask(db, home, { id: id(3), title: 'Paint', parent_id: id(1) }, null)
+    await createTask(db, home, { id: id(4), title: 'Patch', parent_id: id(1) }, null)
+    await setTaskDone(db, home, id(4), true, null)
+    await promoteTaskToProject(db, home, id(1), projectId, 'a@example.com', monday)
+
+    const [project] = await getProjects(db, home)
+    expect(project).toMatchObject({ id: projectId, title: 'Living room ceiling', notes: 'Flat white', target: '2027-01-10',
+      priority: 'must', status: 'in_progress', updated_by: 'a@example.com' })
+    const { tasks } = await getTasks(db, home)
+    expect(tasks.map((t) => t.id).sort()).toEqual([id(2), id(3), id(4)])
+    expect(tasks.find((t) => t.id === id(2))).toMatchObject({ parent_id: null, project_id: projectId, owner_member_id: adult,
+      week_start: week, day: '2026-12-16' })
+    expect(tasks.find((t) => t.id === id(4))).toMatchObject({ project_id: projectId, status: 'done', week_start: null })
+    expect(await commitments(db, id(2))).toHaveLength(1)
+    expect(await commitments(db, id(1))).toHaveLength(0)
+  })
+
+  it('leaves steps unplanned when the task was stuck in an earlier week', async () => {
+    const { db } = setup()
+    await createTask(db, home, { id: id(1), title: 'Old', week_start: '2026-12-06' }, null, saturdayEvening)
+    await createTask(db, home, { id: id(2), title: 'Step', parent_id: id(1) }, null)
+    await promoteTaskToProject(db, home, id(1), projectId, null, monday)
+    expect((await getProjects(db, home))[0].status).toBe('not_started')
+    expect((await getTasks(db, home)).tasks[0]).toMatchObject({ id: id(2), week_start: null, project_id: projectId })
+  })
+
+  it('refuses tasks without steps, steps, project tasks and finished tasks', async () => {
+    const { db } = setup()
+    await createTask(db, home, { id: id(1), title: 'Alone' }, null)
+    await expect(promoteTaskToProject(db, home, id(1), projectId, null)).rejects.toThrow(/Add steps/)
+    await createTask(db, home, { id: id(2), title: 'Step', parent_id: id(1) }, null)
+    await expect(promoteTaskToProject(db, home, id(2), projectId, null)).rejects.toThrow(/whole task/)
+    await setTaskDone(db, home, id(1), true, null)
+    await expect(promoteTaskToProject(db, home, id(1), projectId, null)).rejects.toThrow(/Reopen/)
+    await expect(promoteTaskToProject(db, otherHome, id(1), projectId, null)).rejects.toThrow(/no longer exists/)
+    expect(await getProjects(db, home)).toEqual([])
   })
 })
 

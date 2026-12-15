@@ -1,35 +1,18 @@
 import { useEffect, useId, useMemo, useState, type ComponentProps, type FormEvent, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useNavigate, useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { cn } from '@/lib/utils'
 import { formatDateTime } from '@/lib/time-format'
 import { dateLabel } from '@/features/calendar/calendar'
-import { useHousehold, useMembers, type Household, type Member } from '@/features/household/household'
+import { useMembers, type Household, type Member } from '@/features/household/household'
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
 import { addDays, isDate, isSunday, summarizeWeek, sundayOf, type Commitment, type Task, type TaskPlan } from '@shared/tasks'
 import type { HouseProject } from '@shared/projects'
 import { useProjects } from '@/features/projects/projects'
-import { buildBoard, dueLabel, relativeWeek, useTaskAction, useTasks, useToday, type TaskAction, type TaskBoard } from './tasks'
+import { buildBoard, dueLabel, relativeWeek, usePromoteTask, useTaskAction, useTasks, useToday, type TaskAction, type TaskBoard } from './tasks'
 import { SortableList } from './sortable-list'
 import { MaintenanceDue } from '@/features/maintenance/maintenance-due'
-
-export function TasksPage() {
-  const household = useHousehold()
-  return (
-    <div className="mx-auto max-w-3xl space-y-5">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold sm:text-3xl">Tasks</h1>
-        <p className="text-muted-foreground">Pick what gets done this week. Put it on a day if you like.</p>
-      </header>
-      {household.isPending ? <Loading>Loading the household…</Loading>
-        : household.error ? <ErrorMessage message={`The household could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
-          : household.data?.setup_step !== 4 ? (
-            <p>Finish <Link className="font-medium text-primary underline" to="/settings">household setup</Link> first.</p>
-          ) : <Tasks household={household.data} />}
-    </div>
-  )
-}
 
 function Secondary({ className, ...props }: ComponentProps<'button'>) {
   return <button type="button" className={cn('secondary', className)} {...props} />
@@ -56,7 +39,8 @@ const weekLabel = (weekStart: string) => {
   return `${dateLabel(weekStart, { month: 'short', day: 'numeric' })} – ${dateLabel(end, sameMonth ? { day: 'numeric' } : { month: 'short', day: 'numeric' })}`
 }
 
-function Tasks({ household }: { household: Household }) {
+/** This week's plan: tasks picked for the week (or a day of it) plus upkeep that comes due. */
+export function WeekPlanner({ household }: { household: Household }) {
   const query = useTasks(household.id)
   const members = useMembers(household.id)
   const projects = useProjects(household.id)
@@ -74,7 +58,6 @@ function Tasks({ household }: { household: Household }) {
   }, [undo])
 
   const thisWeek = sundayOf(today)
-  const view = params.get('view') === 'backlog' ? 'backlog' : 'week'
   const weekParam = params.get('week')
   const week = weekParam && isSunday(weekParam) ? weekParam : thisWeek
   const dayParam = params.get('day')
@@ -102,19 +85,8 @@ function Tasks({ household }: { household: Household }) {
 
   return (
     <div className="space-y-5">
-      <div role="tablist" aria-label="Tasks view" className="grid grid-cols-2 rounded-lg border border-border bg-muted p-1 sm:max-w-sm">
-        {(['week', 'backlog'] as const).map((tab) => (
-          <button key={tab} type="button" role="tab" aria-selected={view === tab}
-            className={cn('min-h-11 rounded-md text-sm font-medium text-muted-foreground', view === tab && 'bg-card text-foreground shadow-sm')}
-            onClick={() => go({ view: tab === 'backlog' ? 'backlog' : null, day: null })}>
-            {tab === 'week' ? 'Week' : `Backlog${board.backlog.filter((t) => t.status === 'open').length ? ` (${board.backlog.filter((t) => t.status === 'open').length})` : ''}`}
-          </button>
-        ))}
-      </div>
-
-      {view === 'backlog' ? <BacklogView ctx={ctx} thisWeek={thisWeek} />
-        : day && day >= week && day <= addDays(week, 6) ? <DayView ctx={ctx} week={week} day={day} go={go} />
-          : <WeekView ctx={ctx} householdId={household.id} week={week} thisWeek={thisWeek} commitments={query.data.commitments} go={go} />}
+      {day && day >= week && day <= addDays(week, 6) ? <DayView ctx={ctx} week={week} day={day} go={go} />
+        : <WeekView ctx={ctx} householdId={household.id} week={week} thisWeek={thisWeek} commitments={query.data.commitments} go={go} />}
 
       {action.error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
         Not saved. {action.error.message}
@@ -193,7 +165,7 @@ function WeekView({ ctx, householdId, week, thisWeek, commitments, go }: {
 
       <section aria-labelledby="any-day" className="space-y-2">
         <h3 id="any-day" className="font-semibold">Any day <span className="text-sm font-normal text-muted-foreground">{anyDay.length || ''}</span></h3>
-        {anyDay.length ? <TaskList ctx={ctx} tasks={anyDay} /> : <p className="text-sm text-muted-foreground">Nothing yet. Add tasks above or pull them in from the backlog.</p>}
+        {anyDay.length ? <TaskList ctx={ctx} tasks={anyDay} /> : <p className="text-sm text-muted-foreground">Nothing yet. Add tasks above, or plan a day to pick from your projects.</p>}
       </section>
 
       <div className="space-y-3">
@@ -237,7 +209,7 @@ function DecisionPanel({ ctx, thisWeek }: { ctx: Ctx; thisWeek: string }) {
             <p className="text-xs text-muted-foreground">From the week of {dateLabel(task.week_start!, { month: 'short', day: 'numeric' })}</p>
             <div className="mt-2 grid grid-cols-3 gap-2">
               <Button className="min-h-10 px-2 text-xs" onClick={() => ctx.run(plan(task, thisWeek))}>This week</Button>
-              <Secondary className="min-h-10 px-2 text-xs" onClick={() => ctx.run(plan(task, null))}>Backlog</Secondary>
+              <Secondary className="min-h-10 px-2 text-xs" onClick={() => ctx.run(plan(task, null))}>Later</Secondary>
               <Secondary className="min-h-10 px-2 text-xs" onClick={() => ctx.run({ kind: 'drop', id: task.id, dropped: true },
                 { label: `Dropped “${task.title}”`, action: { kind: 'drop', id: task.id, dropped: false } })}>Drop</Secondary>
             </div>
@@ -247,7 +219,7 @@ function DecisionPanel({ ctx, thisWeek }: { ctx: Ctx; thisWeek: string }) {
       {tasks.length > 1 && (
         <div className="flex flex-wrap gap-2">
           <Button className="min-h-10 text-xs" onClick={() => tasks.forEach((t) => ctx.run(plan(t, thisWeek)))}>All to this week</Button>
-          <Secondary className="min-h-10 text-xs" onClick={() => tasks.forEach((t) => ctx.run(plan(t, null)))}>All to backlog</Secondary>
+          <Secondary className="min-h-10 text-xs" onClick={() => tasks.forEach((t) => ctx.run(plan(t, null)))}>All to later</Secondary>
         </div>
       )}
     </section>
@@ -258,8 +230,8 @@ function DayView({ ctx, week, day, go }: { ctx: Ctx; week: string; day: string; 
   const { anyDay, days } = ctx.board.week(week)
   const list = days.get(day) ?? []
   const otherDays = [...days.entries()].filter(([d]) => d !== day).flatMap(([, tasks]) => tasks).filter((t) => t.status === 'open')
-  const backlog = ctx.board.backlog.filter((t) => t.status === 'open')
-  const [showBacklog, setShowBacklog] = useState(false)
+  const later = ctx.board.backlog.filter((t) => t.status === 'open')
+  const [showLater, setShowLater] = useState(false)
   const pick = (task: Task) => ctx.run({ kind: 'plan', plan: { id: task.id, week_start: week, day } },
     { label: `Added “${task.title}” to ${dateLabel(day, { weekday: 'long' })}`, action: { kind: 'plan', plan: { id: task.id, week_start: task.week_start, day: task.day, undo: true } } })
   const step = (n: number) => {
@@ -291,17 +263,19 @@ function DayView({ ctx, week, day, go }: { ctx: Ctx; week: string; day: string; 
         empty="Every task this week already has a day." />
       {otherDays.length > 0 && <PickList title="Planned on other days" tasks={otherDays} onPick={pick} showDay />}
       <section className="space-y-2">
-        <button type="button" aria-expanded={showBacklog} className="min-h-11 font-semibold" onClick={() => setShowBacklog(!showBacklog)}>
-          {showBacklog ? '▾' : '▸'} From the backlog <span className="text-sm font-normal text-muted-foreground">{backlog.length}</span>
+        <button type="button" aria-expanded={showLater} className="min-h-11 font-semibold" onClick={() => setShowLater(!showLater)}>
+          {showLater ? '▾' : '▸'} Not planned yet <span className="text-sm font-normal text-muted-foreground">{later.length}</span>
         </button>
-        {showBacklog && <PickList tasks={backlog} onPick={pick} empty="The backlog is empty." />}
+        {showLater && <PickList tasks={later} onPick={pick} empty="Nothing is waiting." projects={ctx.projects} />}
       </section>
     </div>
   )
 }
 
-function PickList({ title, tasks, onPick, empty, showDay }: {
+function PickList({ title, tasks, onPick, empty, showDay, projects }: {
   title?: string; tasks: Task[]; onPick: (task: Task) => void; empty?: string; showDay?: boolean
+  /** Shows which project each task belongs to. */
+  projects?: HouseProject[]
 }) {
   const content = tasks.length ? (
     <ul className="space-y-1">
@@ -310,6 +284,7 @@ function PickList({ title, tasks, onPick, empty, showDay }: {
           <span className="flex-1 py-2">
             {task.title}
             {showDay && task.day && <span className="block text-xs text-muted-foreground">{dateLabel(task.day, { weekday: 'long' })}</span>}
+            {projects && task.project_id && <span className="block text-xs text-muted-foreground">{projects.find((p) => p.id === task.project_id)?.title}</span>}
           </span>
           <Secondary className="min-h-10 px-3 text-xs" onClick={() => onPick(task)}>
             Add<span className="sr-only"> {task.title}</span>
@@ -322,14 +297,23 @@ function PickList({ title, tasks, onPick, empty, showDay }: {
   return <section className="space-y-2"><h3 className="font-semibold">{title}</h3>{content}</section>
 }
 
-function BacklogView({ ctx, thisWeek }: { ctx: Ctx; thisWeek: string }) {
+/**
+ * Tasks that belong to no project: under Projects, so everything not planned into a week lives in one place.
+ * Planned ones stay listed (with their week) so a loose task never seems to vanish.
+ */
+export function LooseTasks({ ctx }: { ctx: Ctx }) {
   const [showDropped, setShowDropped] = useState(false)
-  const { backlog, dropped } = ctx.board
+  const thisWeek = sundayOf(ctx.today)
+  const loose = [...ctx.board.byId.values()]
+    .filter((t) => !t.parent_id && !t.project_id && t.status !== 'dropped')
+    .sort((a, b) => Number(a.status === 'done') - Number(b.status === 'done') || Number(!!a.week_start) - Number(!!b.week_start)
+      || a.sort_order - b.sort_order || a.created_at.localeCompare(b.created_at))
+  const dropped = ctx.board.dropped
   return (
-    <div className="space-y-5">
-      <QuickAdd placeholder="Add to the backlog" onAdd={(title) => ctx.run(newTask(title, { week_start: null, day: null }))} />
-      {backlog.length ? <TaskList ctx={ctx} tasks={backlog} quickPlan={thisWeek} />
-        : <p className="panel text-muted-foreground">The backlog is empty. Jot things down here as they come up, then pick them for a week.</p>}
+    <div className="space-y-2">
+      {loose.length ? <TaskList ctx={ctx} tasks={loose} quickPlan={thisWeek} sortable={false} />
+        : <p className="text-sm text-muted-foreground">Nothing here. Jot down one-off jobs as they come up, then pick them for a week.</p>}
+      <QuickAdd placeholder="Add a one-off task" onAdd={(title) => ctx.run(newTask(title, { week_start: null, day: null }))} />
       {dropped.length > 0 && (
         <section className="space-y-2">
           <button type="button" aria-expanded={showDropped} className="min-h-11 text-sm font-medium text-primary" onClick={() => setShowDropped(!showDropped)}>
@@ -381,7 +365,7 @@ function TaskRow({ ctx, task, handle, quickPlan }: { ctx: Ctx; task: Task; handl
   const where = !ctx.inProject || done ? null
     : task.week_start ? [relativeWeek(task.week_start, ctx.today) ?? `Week of ${dateLabel(task.week_start, { month: 'short', day: 'numeric' })}`,
       task.day && dateLabel(task.day, { weekday: 'short' })].filter(Boolean).join(', ')
-      : 'Backlog'
+      : 'Later'
   const overdue = !done && !!task.due_date && task.due_date < ctx.today
   const meta = [
     !done && task.due_date ? dueLabel(task.due_date, ctx.today) : null,
@@ -405,7 +389,7 @@ function TaskRow({ ctx, task, handle, quickPlan }: { ctx: Ctx; task: Task; handl
             </span>
           )}
         </button>
-        {quickPlan && task.status === 'open' && (
+        {quickPlan && task.status === 'open' && !task.week_start && (
           <Secondary className="min-h-9 shrink-0 px-2 text-xs" onClick={() => ctx.run({ kind: 'plan', plan: { id: task.id, week_start: quickPlan, day: null } },
             { label: `Added “${task.title}” to this week`, action: { kind: 'plan', plan: { id: task.id, week_start: null, day: null, undo: true } } })}>
             This week<span className="sr-only">: {task.title}</span>
@@ -483,14 +467,16 @@ function TaskDetail({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: T
 
       <Subtasks ctx={ctx} task={task} subtasks={subtasks} />
 
+      {!task.parent_id && !task.project_id && task.status === 'open' && subtasks.length > 0 && <MakeProject task={task} steps={subtasks.length} />}
+
       {task.status === 'open' && (
         <div className="grid grid-cols-2 gap-2">
           <div className="field">
             <label htmlFor={ids.week}>Week</label>
             <select id={ids.week} value={task.week_start ?? ''} className="control"
               onChange={(e) => plan(e.target.value || null, null)}>
-              {weeks.map((w) => <option key={w ?? 'backlog'} value={w ?? ''}>
-                {w ? relativeWeek(w, ctx.today) ?? `Week of ${dateLabel(w, { month: 'short', day: 'numeric' })}` : 'Backlog'}
+              {weeks.map((w) => <option key={w ?? 'later'} value={w ?? ''}>
+                {w ? relativeWeek(w, ctx.today) ?? `Week of ${dateLabel(w, { month: 'short', day: 'numeric' })}` : 'Later (not planned)'}
               </option>)}
             </select>
           </div>
@@ -529,7 +515,33 @@ function TaskDetail({ ctx, task, subtasks }: { ctx: Ctx; task: Task; subtasks: T
           <Button className="ml-auto bg-transparent text-red-700 hover:bg-muted dark:text-red-300" onClick={() => setConfirmDelete(true)}>Delete</Button>
         )}
       </div>
-      <p className="text-xs text-muted-foreground">Drop keeps the task and its history (bring it back from the backlog). Delete removes it completely.</p>
+      <p className="text-xs text-muted-foreground">Drop keeps the task and its history (bring it back under Projects). Delete removes it completely.</p>
+    </div>
+  )
+}
+
+/** A task that grew steps is really a small project: offer to turn it into one. */
+function MakeProject({ task, steps }: { task: Task; steps: number }) {
+  const promote = usePromoteTask(task.household_id)
+  const navigate = useNavigate()
+  const [confirming, setConfirming] = useState(false)
+  if (!confirming) return (
+    <Secondary className="min-h-10 text-sm" onClick={() => setConfirming(true)}>Make it a project</Secondary>
+  )
+  return (
+    <div className="space-y-2 rounded-lg border border-border bg-muted p-3 text-sm">
+      <p>
+        “{task.title}” becomes a project. Its {steps} {steps === 1 ? 'step becomes a task' : 'steps become tasks'} in it
+        {task.week_start ? ', still planned for the same week' : ''}, and this task goes away.
+      </p>
+      <div className="flex flex-wrap gap-2">
+        <Button className="min-h-10" disabled={promote.isPending}
+          onClick={() => promote.mutate(task.id, { onSuccess: () => navigate('/todo/projects') })}>
+          {promote.isPending ? 'Making the project…' : 'Make it a project'}
+        </Button>
+        <Secondary className="min-h-10" onClick={() => setConfirming(false)}>Cancel</Secondary>
+      </div>
+      {promote.error && <p role="alert" className="text-red-700 dark:text-red-300">Not done. {promote.error.message}</p>}
     </div>
   )
 }

@@ -1,13 +1,13 @@
 import { useId, useMemo, useState, type FormEvent } from 'react'
-import { Link, useSearchParams } from 'react-router'
+import { useSearchParams } from 'react-router'
 import { Button } from '@/components/ui/button'
 import { ErrorMessage, Loading } from '@/components/ui/async-state'
 import { cn } from '@/lib/utils'
-import { useHousehold, useMembers, type Household } from '@/features/household/household'
+import { useMembers, type Household } from '@/features/household/household'
 import { nameFromEmail } from '@/features/questionnaire/questionnaire'
 import { buildBoard, dueLabel, useTaskAction, useTasks, useToday } from '@/features/tasks/tasks'
-import { TaskList, type Ctx } from '@/features/tasks/tasks-page'
-import { projectProgress, type Task } from '@shared/tasks'
+import { LooseTasks, TaskList, type Ctx } from '@/features/tasks/tasks-page'
+import { projectProgress, sundayOf, type Task } from '@shared/tasks'
 import {
   parseTarget, priorities, seasons, statuses, targetLabel, wouldCreateCycle,
   type HouseProject, type Priority, type ProjectInput, type Season, type Status,
@@ -15,23 +15,6 @@ import {
 import {
   buildViews, groupByPriority, groupByTimeline, toInput, useDeleteProject, useProjects, useSaveProject, type ProjectView,
 } from './projects'
-
-export function ProjectsPage() {
-  const household = useHousehold()
-  return (
-    <div className="mx-auto max-w-3xl space-y-6">
-      <header className="space-y-1">
-        <h1 className="text-2xl font-semibold sm:text-3xl">House projects</h1>
-        <p className="text-muted-foreground">The bigger jobs on the house: what must get done, what order they go in, and the tasks inside each one.</p>
-      </header>
-      {household.isPending ? <Loading>Loading the household…</Loading>
-        : household.error ? <ErrorMessage message={`The household could not be loaded. ${household.error.message}`} retry={() => void household.refetch()} />
-          : household.data?.setup_step !== 4 ? (
-            <p>Finish <Link className="font-medium text-primary underline" to="/settings">household setup</Link> first.</p>
-          ) : <Projects household={household.data} />}
-    </div>
-  )
-}
 
 /** Task rows inside project cards, sharing one open row and the household's task list. */
 function useProjectTasks(household: Household, projects: HouseProject[]) {
@@ -49,7 +32,8 @@ function useProjectTasks(household: Household, projects: HouseProject[]) {
   return { ctx, tasks: tasks.data?.tasks ?? [], error: action.error }
 }
 
-function Projects({ household }: { household: Household }) {
+/** House projects with their tasks, plus one-off tasks that belong to no project. */
+export function ProjectsBoard({ household }: { household: Household }) {
   const householdId = household.id
   const query = useProjects(householdId)
   const projectTasks = useProjectTasks(household, query.data ?? [])
@@ -108,6 +92,11 @@ function Projects({ household }: { household: Household }) {
           </ul>
         </section>
       ))}
+
+      <section aria-labelledby="no-project" className="space-y-2">
+        <h2 id="no-project" className="text-lg font-semibold">No project</h2>
+        <LooseTasks ctx={projectTasks.ctx} />
+      </section>
 
       {projectTasks.error && <p role="alert" className="rounded-md border border-red-300 bg-red-50 p-3 text-sm text-red-900 dark:border-red-800 dark:bg-red-950 dark:text-red-100">
         Task not saved. {projectTasks.error.message}
@@ -222,7 +211,7 @@ function ProjectTasks({ ctx, tasks, project }: { ctx: Ctx; tasks: Task[]; projec
   }
   return (
     <div className="space-y-2 pt-1">
-      {list.length > 0 ? <TaskList ctx={ctx} tasks={list} sortable={false} />
+      {list.length > 0 ? <TaskList ctx={ctx} tasks={list} sortable={false} quickPlan={sundayOf(ctx.today)} />
         : <p className="text-sm text-muted-foreground">No tasks yet. Break the project into steps you can plan into a week.</p>}
       <form onSubmit={add} className="grid grid-cols-[1fr_auto] gap-2 sm:grid-cols-[1fr_10rem_auto]">
         <label htmlFor={ids.title} className="sr-only">New task for {project.title}</label>
@@ -234,7 +223,7 @@ function ProjectTasks({ ctx, tasks, project }: { ctx: Ctx; tasks: Task[]; projec
         <Button type="submit" disabled={!title.trim()}>Add</Button>
       </form>
       <p id={`${ids.due}-hint`} className="text-xs text-muted-foreground">
-        Deadline is optional. New tasks wait in the backlog until you plan them into a week.
+        Deadline is optional. New tasks wait here until you plan them into a week.
       </p>
     </div>
   )

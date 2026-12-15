@@ -11,9 +11,8 @@ import { PhoneTabBar } from '@/features/navigation/phone-tab-bar'
 // Desktop header links. Phones use the bottom tab bar each profile picks instead.
 const desktopLinks = [
   { to: '/calendar', label: 'Calendar' },
-  { to: '/tasks', label: 'Tasks' },
+  { to: '/todo', label: 'To-do' },
   { to: '/weather', label: 'Weather' },
-  { to: '/projects', label: 'Projects' },
   { to: '/settings', label: 'Settings' },
 ]
 
