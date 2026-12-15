@@ -52,6 +52,8 @@ Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was 
 
 - Calendar-first phone home (2026-12-12, requested by the owners): on phones the home screen lists the coming week's events (today first, finished events dimmed), then today's tasks; the weather card, week grid and family card stay on larger screens only. The phone header shows the current temperature and today's high/low, and tapping it opens a short forecast (now, four 6-hour blocks, next three days) with links to the hourly and 7-day sections of `/weather`. The phone calendar defaults to a compact month grid with event dots and the picked day's events below; the existing day list is one tap away and the choice is remembered per device.
 
+- Phone push notifications (2026-12-15, requested by the owner, pulled forward from Phase 5): Web Push from the Worker with no outside service. Each device opts in under Settings → Notifications (on iPhone only from the Home Screen app, iOS 16.4+) and can send itself a test. A once-a-minute Cron Trigger sends event reminders at the time set on each event, and one 07:00 summary when upkeep is due today or overdue; ordinary to-dos never notify. The Worker makes its own VAPID keys on first use and keeps them in D1 (`push_settings`), so there is no secret to configure. `public/sw.js` only shows notifications and has no fetch handler, so the existing update check and Home Screen install are unchanged. Migration 0013.
+
 ## Verification and test results
 
 - (Supabase era, before 2026-12-11) Both Phase 2 migrations applied to the local HomeHQ database. All migrations replayed on a separate disposable database with its API, PostgreSQL, and Studio bound to loopback.
@@ -65,5 +67,5 @@ Phases 1–2 are done and live at homehq.coreyroadcap.workers.dev. The plan was 
 - Deployed at homehq.coreyroadcap.workers.dev behind Cloudflare Access (one-time PIN). GitHub Actions deploys every push to `main`. `/api/access-check` explains a refused sign-in without returning household data. The browser scenario has not been re-run since the move to Cloudflare.
 - There are no live updates. Every screen refetches household data once a minute, so a change on one phone can take up to a minute to show on the display.
 
-- Device-level reminder delivery is intentionally pending. No physical phone or display has been tested.
+- Push notifications have not yet been tried on a real iPhone; the encryption and VAPID signing are tested against the RFCs in Vitest and inside the Workers runtime.
 - Browser verification uses local Playwright binaries and temporary Ubuntu libraries. The regular browser setup command is in the README.

@@ -3,6 +3,7 @@ import { StrictMode } from 'react'
 import { createRoot } from 'react-dom/client'
 import { RouterProvider } from 'react-router/dom'
 import { router } from '@/app/router'
+import { registerServiceWorker } from '@/features/notifications/push'
 import './index.css'
 
 const root = document.getElementById('root')
@@ -22,6 +23,14 @@ const queryClient = new QueryClient({
       if (!navigator.onLine) throw new Error('Reconnect before saving changes.')
     },
   }),
+})
+
+// The service worker shows notifications. Tapping one while HomeHQ is open asks the app to go to that page.
+registerServiceWorker()
+navigator.serviceWorker?.addEventListener('message', (event: MessageEvent<{ type?: string; url?: unknown }>) => {
+  if (event.data?.type === 'homehq-open' && typeof event.data.url === 'string' && event.data.url.startsWith('/')) {
+    void router.navigate(event.data.url)
+  }
 })
 
 createRoot(root).render(
