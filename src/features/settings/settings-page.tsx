@@ -15,6 +15,8 @@ import { DeviceSettings } from '@/features/household/device-settings'
 import { LocationSettings } from '@/features/weather/location-settings'
 import { TabBarSettings } from '@/features/navigation/tab-bar-settings'
 import { pageFor, parseTabs } from '@shared/nav'
+import { NotificationSettings } from '@/features/notifications/notification-settings'
+import { pushStatusLabel, usePushStatus } from '@/features/notifications/push'
 
 const sections = {
   profile: 'Profile',
@@ -22,6 +24,7 @@ const sections = {
   members: 'Members',
   weather: 'Weather location',
   device: 'This device',
+  notifications: 'Notifications',
 } as const
 type Section = keyof typeof sections
 const isSection = (value: string | undefined): value is Section => !!value && value in sections
@@ -67,6 +70,7 @@ function SectionContent({ section, household }: { section: Section; household: H
       </section>
       <DeviceSettings householdId={household.id} />
     </>
+    case 'notifications': return <NotificationSettings householdId={household.id} />
   }
 }
 
@@ -112,6 +116,7 @@ function SettingsHome({ household }: { household: Household }) {
       <Group title="This device" note="Only this phone, tablet or computer.">
         <Row to="/settings/device" label="Theme" value={{ system: 'Match device', light: 'Light', dark: 'Dark' }[theme]} />
         <Row to="/settings/device" label="Device name and default profile" value={device.data?.name} />
+        <NotificationsRow />
       </Group>
 
       <Group title="Account">
@@ -154,6 +159,10 @@ function Row({ to, label, value }: { to: string; label: string; value?: string }
       </Link>
     </li>
   )
+}
+
+function NotificationsRow() {
+  return <Row to="/settings/notifications" label="Notifications" value={pushStatusLabel[usePushStatus()]} />
 }
 
 function ProfileSettings({ householdId }: { householdId: string }) {

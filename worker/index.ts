@@ -5,6 +5,7 @@ import {
 } from './store'
 import { getWeather, saveHouseholdLocation, searchPlaces } from './weather'
 import { getQuestionnaire, saveFeatureVote } from './questionnaire'
+import { deletePushSubscription, readSubscription, runScheduledPush, savePushSubscription, sendTestPush, vapidKeys } from './push'
 import { deleteProject, getProjects, readProjectInput, saveProject } from './projects'
 import {
   addReading, completeItem, deleteAsset, deleteGroup, deleteItem, deleteLogEntry, deletePart, deleteReading, getMaintenance,
@@ -46,7 +47,7 @@ const optional = (args: Args, key: string) => (typeof args[key] === 'string' ? a
 
 const outbound = (url: string) => fetch(url, { headers: { Accept: 'application/json' } })
 
-const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unknown>> = {
+const actions: Record<string, (db: Db, args: Args, email: string, origin: string) => Promise<unknown>> = {
   initialize_household: (db, a) => initializeHousehold(db, text(a, 'p_name'), text(a, 'p_time_zone'), text(a, 'p_event_color')),
   save_household_details: (db, a) => saveHouseholdDetails(db, text(a, 'p_household_id'), text(a, 'p_name'),
     text(a, 'p_time_zone'), text(a, 'p_event_color')),
@@ -103,6 +104,9 @@ const actions: Record<string, (db: Db, args: Args, email: string) => Promise<unk
   delete_meter_reading: (db, a) => deleteReading(db, text(a, 'p_household_id'), text(a, 'p_reading_id')),
   save_maintenance_part: (db, a) => savePart(db, text(a, 'p_household_id'), readPartInput(a.p_part)),
   delete_maintenance_part: (db, a) => deletePart(db, text(a, 'p_household_id'), text(a, 'p_part_id')),
+  save_push_subscription: (db, a, email) => savePushSubscription(db, readSubscription(a), email),
+  delete_push_subscription: (db, a) => deletePushSubscription(db, a.p_endpoint),
+  send_test_push: (db, a, _email, origin) => sendTestPush(db, a.p_endpoint, origin),
   save_feature_vote: (db, a, email) => saveFeatureVote(db, email, {
     questionId: text(a, 'p_question_id'), choice: a.p_choice, comment: a.p_comment,
   }),
@@ -116,6 +120,9 @@ async function handleApi(request: Request, env: Env, url: URL, email: string) {
     if (parts.length === 1 && parts[0] === 'me') return json({ email })
     if (parts.length === 1 && parts[0] === 'household') return json(await getHousehold(db))
     if (parts.length === 1 && parts[0] === 'questionnaire') return json(await getQuestionnaire(db, email))
+    if (parts.length === 2 && parts[0] === 'push' && parts[1] === 'key') {
+      return json({ public_key: (await vapidKeys(db, url.origin)).publicKey })
+    }
     if (parts.length === 1 && parts[0] === 'places') return json(await searchPlaces(url.searchParams.get('q') ?? '', outbound))
     if (parts[0] === 'households' && parts[1]) {
       if (parts.length === 3 && parts[2] === 'members') return json(await getMembers(db, parts[1]))
@@ -138,7 +145,7 @@ async function handleApi(request: Request, env: Env, url: URL, email: string) {
       return json({ error: 'Send the request as JSON.' }, 400)
     }
     if (!args || typeof args !== 'object') return json({ error: 'Send the request as JSON.' }, 400)
-    return json({ data: (await action(db, args as Args, email)) ?? null })
+    return json({ data: (await action(db, args as Args, email, url.origin)) ?? null })
   }
 
   return json({ error: 'Not found.' }, 404)
@@ -168,5 +175,9 @@ export default {
       console.error(error)
       return json({ error: 'Something went wrong. Try again.' }, 500)
     }
+  },
+  // Every minute: event reminders and the morning upkeep summary (see worker/push.ts).
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(runScheduledPush(d1(env.DB)).catch((error: unknown) => console.error('Scheduled push failed', error)))
   },
 } satisfies ExportedHandler<Env>

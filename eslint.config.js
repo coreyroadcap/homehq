@@ -21,4 +21,8 @@ export default defineConfig(
     files: ['playwright.config.ts', 'vite.config.ts', 'tests/**/*.ts', 'worker/**/*.test.ts'],
     languageOptions: { globals: globals.node },
   },
+  {
+    files: ['public/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
 )
