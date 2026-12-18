@@ -4,19 +4,23 @@
 // Safari added AbortController in 12.1, and the router needs it on every page. This only installs itself where it is missing.
 import 'abortcontroller-polyfill/dist/polyfill-patch-fetch'
 
-// Safari added addEventListener on media queries in 14. Older versions only have addListener.
-if (typeof MediaQueryList !== 'undefined' && typeof MediaQueryList.prototype.addEventListener !== 'function') {
-  type Listener = (event: MediaQueryListEvent) => void
-  const legacy = MediaQueryList.prototype as unknown as {
-    addListener: (listener: Listener) => void
-    removeListener: (listener: Listener) => void
-    addEventListener: (type: string, listener: Listener) => void
-    removeEventListener: (type: string, listener: Listener) => void
-  }
-  legacy.addEventListener = function addEventListener(this: MediaQueryList, type: string, listener: Listener) {
+// Safari added addEventListener on media queries in 14. Older versions only have addListener,
+// and may not expose a global MediaQueryList, so find the prototype from a real query.
+type MediaListener = (event: MediaQueryListEvent) => void
+type LegacyMediaQueryList = {
+  addListener: (listener: MediaListener) => void
+  removeListener: (listener: MediaListener) => void
+  addEventListener?: (type: string, listener: MediaListener) => void
+  removeEventListener?: (type: string, listener: MediaListener) => void
+}
+const mediaPrototype = typeof window.matchMedia === 'function'
+  ? Object.getPrototypeOf(window.matchMedia('all')) as LegacyMediaQueryList | null
+  : null
+if (mediaPrototype && typeof mediaPrototype.addEventListener !== 'function' && typeof mediaPrototype.addListener === 'function') {
+  mediaPrototype.addEventListener = function addEventListener(this: LegacyMediaQueryList, type: string, listener: MediaListener) {
     if (type === 'change') this.addListener(listener)
   }
-  legacy.removeEventListener = function removeEventListener(this: MediaQueryList, type: string, listener: Listener) {
+  mediaPrototype.removeEventListener = function removeEventListener(this: LegacyMediaQueryList, type: string, listener: MediaListener) {
     if (type === 'change') this.removeListener(listener)
   }
 }
