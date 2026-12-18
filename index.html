@@ -12,11 +12,12 @@
     <link rel="manifest" href="/manifest.webmanifest" />
     <meta name="apple-mobile-web-app-title" content="HomeHQ" />
     <script>
-      const systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
-      let themePreference
+      // Plain old JavaScript on purpose: this must run on old Safari too.
+      var systemPrefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches
+      var themePreference
       try {
         themePreference = window.localStorage.getItem('homehq-theme')
-      } catch {
+      } catch (error) {
         // Use the OS preference when storage is unavailable.
       }
       document.documentElement.classList.toggle(
@@ -27,6 +28,34 @@
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // If the app fails to start (for example on a browser that is too old), show why instead of a blank page.
+      ;(function () {
+        var firstError = ''
+        function showProblem() {
+          var root = document.getElementById('root')
+          if (!root || root.childNodes.length > 0 || document.getElementById('startup-problem')) return
+          var box = document.createElement('div')
+          box.id = 'startup-problem'
+          box.style.cssText = 'font: 16px/1.5 -apple-system, sans-serif; max-width: 32rem; margin: 3rem auto; padding: 0 1.25rem; color: #1f2a24'
+          box.innerHTML = '<h1 style="font-size: 1.25rem">HomeHQ could not start</h1>' +
+            '<p>This browser may be too old. Updating the device, or opening HomeHQ in another browser, should fix it.</p>' +
+            '<p><button type="button" onclick="location.reload()" style="font-size: 1rem; padding: 0.5rem 1rem">Try again</button></p>' +
+            '<p style="color: #5b6660; font-size: 0.85rem; word-break: break-word"></p>'
+          box.lastChild.textContent = (firstError ? 'Error: ' + firstError + ' · ' : '') + navigator.userAgent
+          document.body.appendChild(box)
+        }
+        window.addEventListener('error', function (event) {
+          if (!firstError) firstError = event.message || String(event.error || 'unknown')
+          setTimeout(showProblem, 1500)
+        })
+        window.addEventListener('unhandledrejection', function (event) {
+          if (!firstError) firstError = String((event.reason && event.reason.message) || event.reason)
+          setTimeout(showProblem, 1500)
+        })
+        window.addEventListener('load', function () { setTimeout(showProblem, 15000) })
+      })()
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
