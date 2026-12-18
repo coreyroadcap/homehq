@@ -1,6 +1,26 @@
 // Fill in browser features that older Safari (such as an old iPad) does not have.
 // Import this first in main.tsx so it runs before any app code.
 
+// Safari added AbortController in 12.1, and the router needs it on every page. This only installs itself where it is missing.
+import 'abortcontroller-polyfill/dist/polyfill-patch-fetch'
+
+// Safari added addEventListener on media queries in 14. Older versions only have addListener.
+if (typeof MediaQueryList !== 'undefined' && typeof MediaQueryList.prototype.addEventListener !== 'function') {
+  type Listener = (event: MediaQueryListEvent) => void
+  const legacy = MediaQueryList.prototype as unknown as {
+    addListener: (listener: Listener) => void
+    removeListener: (listener: Listener) => void
+    addEventListener: (type: string, listener: Listener) => void
+    removeEventListener: (type: string, listener: Listener) => void
+  }
+  legacy.addEventListener = function addEventListener(this: MediaQueryList, type: string, listener: Listener) {
+    if (type === 'change') this.addListener(listener)
+  }
+  legacy.removeEventListener = function removeEventListener(this: MediaQueryList, type: string, listener: Listener) {
+    if (type === 'change') this.removeListener(listener)
+  }
+}
+
 // Safari added crypto.randomUUID in 15.4. getRandomValues has been there since Safari 11.
 if (typeof crypto !== 'undefined' && typeof crypto.randomUUID !== 'function' && typeof crypto.getRandomValues === 'function') {
   Object.defineProperty(crypto, 'randomUUID', {
