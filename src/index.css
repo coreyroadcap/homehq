@@ -56,6 +56,21 @@
   }
 }
 
+/* Old Safari has no <dialog>: show an opened one as a full-screen overlay. */
+dialog:not([open]) {
+  display: none;
+}
+
+.dialog-fallback {
+  position: fixed;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  left: 0;
+  z-index: 100;
+  box-shadow: 0 0 0 100vmax rgb(0 0 0 / 0.55);
+}
+
 @layer components {
   .panel {
     @apply rounded-xl border border-border bg-card p-4 text-card-foreground sm:p-5;

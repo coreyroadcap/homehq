@@ -1,4 +1,5 @@
 import { useRef, useEffect, useState, type ReactNode } from 'react'
+import { closeModal, openModal } from '@/lib/browser-support'
 import { Temporal } from '@js-temporal/polyfill'
 import { useMutation, useQueryClient } from '@tanstack/react-query'
 import { ErrorMessage } from '@/components/ui/async-state'
@@ -24,11 +25,11 @@ export function EventEditor({ household, members, events, event, original, day, 
   const [scope, setScope] = useState<Scope>(event?.recurrence_rule && original ? 'occurrence' : 'series')
   useEffect(() => {
     const element = dialog.current
-    element?.showModal()
+    if (element) openModal(element)
     // Start in the title for a new event; otherwise on the heading, so no button shows a focus ring.
     const start = element?.querySelector<HTMLElement>('[data-autofocus]') ?? element?.querySelector<HTMLElement>('#event-editor-title')
     start?.focus()
-    return () => { element?.close() }
+    return () => { if (element) closeModal(element) }
   }, [])
   const recurring = Boolean(event?.recurrence_rule && original)
   const overrideId = recurring ? event?.exceptions.find(({ original_start }) => wallTime(original_start) === original)?.override_event_id : null
